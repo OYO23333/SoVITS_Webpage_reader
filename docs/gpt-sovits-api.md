@@ -2,10 +2,10 @@
 
 扩展支持两个 API Profile，适配器按 `ProviderConfig.apiProfile` 分支，队列/UI 不直接拼请求。
 
-| Profile                | 服务                              | 路径                                                        | 状态             |
-| ---------------------- | --------------------------------- | ----------------------------------------------------------- | ---------------- |
-| `gpt-sovits-fabric-v1` | GPT-SoVITS Fabric OpenAI 兼容接口 | `baseUrl` 默认 `http://127.0.0.1:9881/v1` + `/audio/speech` | **本机实测通过** |
-| `gpt-sovits-api-v2`    | 上游 GPT-SoVITS api_v2            | `baseUrl` + `/tts`                                          | 未在真实部署验证 |
+| Profile                | 服务                              | 路径                                                        | 状态                         |
+| ---------------------- | --------------------------------- | ----------------------------------------------------------- | ---------------------------- |
+| `gpt-sovits-fabric-v1` | GPT-SoVITS Fabric OpenAI 兼容接口 | `baseUrl` 默认 `http://127.0.0.1:9881/v1` + `/audio/speech` | **本机接口与扩展端实测通过** |
+| `gpt-sovits-api-v2`    | 上游 GPT-SoVITS api_v2            | `baseUrl` + `/tts`                                          | 未在真实部署验证             |
 
 ## gpt-sovits-fabric-v1
 
@@ -15,7 +15,7 @@
 
 - `GET /v1/models`：返回 `gpt-sovits`。
 - `GET /v1/audio/voices`：返回角色列表，实测形如
-  `{"voices":[{"id":"role","name":"三处理-コユキ"},{"id":"rur_v1","name":"rur_v1"}]}`。
+  `{"voices":[{"id":"role","name":"三处理-コユキ"},{"id":"run_v1","name":"run_v1"}]}`。
 - `POST /v1/audio/speech`：直接返回音频。
 
 ### 合成请求
@@ -51,17 +51,19 @@ Fabric 返回 OpenAI 风格 `{"error":{"code":"...","message":"..."}}`，`api-cl
 | `invalid_json`        | 请求体不是有效 JSON                     |
 | `not_found`           | 路径不存在（通常是 baseUrl 少了 `/v1`） |
 
-### 实测记录（2026-12-01，本机 Fabric）
+### 实测记录（2026-12-01 / 2026-12-02，本机 Fabric）
 
 ```bash
 curl -sS http://127.0.0.1:9881/v1/audio/voices
-# {"voices":[{"id":"...","name":"...露露-e15"},{"id":"rur_v1","name":"rur_v1"},{"id":"role","name":"三处理-コユキ"}]}
+# {"voices":[{"id":"...","name":"...露露-e15"},{"id":"run_v1","name":"run_v1"},{"id":"role","name":"三处理-コユキ"}]}
 
 curl -X POST http://127.0.0.1:9881/v1/audio/speech \
   -H 'Content-Type: application/json' \
   --data-binary @speech.json -o out.wav
 # HTTP 200, content-type: audio/wav, 291884 bytes, 文件头 RIFF....WAVE
 ```
+
+2026-12-02 扩展端复测：设置页服务地址 `http://127.0.0.1:9881/v1`、角色 `run_v1`、超时 `180000 ms`、语速 `1`，点击“连接测试与试听”成功，Fabric 返回 WAV 并可试听。连接测试会先确认 `/audio/voices` 中存在该角色，再请求 `/audio/speech`。
 
 Windows 下用 `curl -d '{...}'` 可能被 shell 吃掉引号，服务返回 `invalid_json`；用 `--data-binary @file` 验证。扩展用 `fetch` + `JSON.stringify`，不受影响。
 

@@ -16,10 +16,17 @@
 
 ```bash
 pnpm install
+```
+
+开发模式（HMR）：
+
+```bash
 pnpm dev
 ```
 
-在 Chrome 的 `chrome://extensions` 中加载 WXT 输出的开发扩展；或执行：
+保持终端运行，在 `chrome://extensions` 加载 WXT 打印的开发目录，默认是 `.output/chrome-mv3-dev`。
+
+生产模式：
 
 ```bash
 pnpm compile
@@ -27,14 +34,16 @@ pnpm test
 pnpm build
 ```
 
-然后加载 `.output/chrome-mv3`。在 Fabric「其他 → API 与 MCP」开启「OpenAI 兼容接口」（默认 `http://127.0.0.1:9881/v1`）。打开扩展“选项”，接口类型选 Fabric，点击“读取角色”选择角色，保存并做连接测试。工具栏 → 打开阅读侧栏 → 提取网页 → 编辑 → 从头朗读。
+在 `chrome://extensions` 加载 `.output/chrome-mv3`。不要用生产目录跑 HMR，也不要把开发版脚本混进生产包；WXT 只在开发模式给 CSP 放行 `localhost:3001`。
 
-参考音频与参考文本在 Fabric「合成」页按角色管理；扩展固定请求 WAV，并在缓存键中包含角色 id。
+Fabric 侧：在「其他 → API 与 MCP」开启「OpenAI 兼容接口」，默认 `http://127.0.0.1:9881/v1`。扩展侧：打开“声音设置”，接口类型选 Fabric，服务地址填到 `/v1`，点击“读取角色”选择角色（本机实测 `run_v1`），保存并做“连接测试与试听”。之后打开阅读侧栏 → 提取网页 → 编辑 → 从头朗读。
+
+参考音频与参考文本在 Fabric「合成」页按角色管理；扩展固定请求 WAV，并在缓存键中包含角色 id。完整上手、排障与已知问题见 `docs/development.md`。
 
 ## 尚未验证/后续
 
-- Fabric OpenAI 兼容接口已在本机实测（voices 与 speech 返回 WAV）；旧 `gpt-sovits-api-v2` 未在真实部署验证。
-- 浏览器、Offscreen、站点权限和连续播放仍需在目标 Chrome 实测。
+- Fabric OpenAI 兼容接口已在本机实测（voices 与 speech 返回 WAV；扩展端连接测试与试听通过）；旧 `gpt-sovits-api-v2` 未在真实部署验证。
+- Offscreen、站点权限、连续播放和高亮仍需在目标 Chrome 实测。
 - 自动权重切换、上传参考音频、完整任务历史、站点规则、PDF/EPUB 未实现。
 - 旧 Profile 的参考音频使用服务端路径，不能填写浏览器 `C:\fakepath` 或上传文件路径。
 

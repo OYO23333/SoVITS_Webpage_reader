@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-本文件为本仓库的 AI 助手工作指引。新会话接手项目时先读此文件，再读 `docs/` 下的设计文档。
+> 文档版本：v2（2026-12-02）
+>
+> 本文件为本仓库的 AI 助手工作指引。新会话接手项目时先读此文件，再读 `docs/development.md`（上手/排障手册）与 `docs/` 下的设计文档。
 
 ## 项目概述
 
@@ -19,8 +21,8 @@ GPT-SoVITS 阅读器：Chrome Manifest V3 扩展，提取网页正文 → 中英
 - 播放：Offscreen Document + `HTMLAudioElement`
 - 测试：Vitest（单元）；Playwright E2E 尚未接入
 - 包管理：pnpm 10；Node >= 20
-- 后端：无业务后端。唯一外部依赖是用户本机的 GPT-SoVITS Fabric（默认 `http://127.0.0.1:9881/v1`，API Profile `gpt-sovits-fabric-v1`，OpenAI 兼容接口，**已在本机 Fabric 实测 `/audio/speech` 返回 WAV**）；旧 `gpt-sovits-api-v2`（`POST /tts`）保留给非 Fabric 部署，**未验证**
-- 部署：开发者模式加载 `.output/chrome-mv3`；上架 Chrome Web Store 未开始
+- 后端：无业务后端。唯一外部依赖是用户本机的 GPT-SoVITS Fabric（默认 `http://127.0.0.1:9881/v1`，API Profile `gpt-sovits-fabric-v1`，OpenAI 兼容接口，**已在本机 Fabric 实测 `/audio/voices` 与 `/audio/speech`，扩展端连接测试与试听通过**）；旧 `gpt-sovits-api-v2`（`POST /tts`）保留给非 Fabric 部署，**未验证**
+- 部署：开发模式 `pnpm dev` 加载 `.output/chrome-mv3-dev`；生产模式 `pnpm build` 加载 `.output/chrome-mv3`。两套产物不要混用，WXT 只在 serve 模式给开发版注入 `localhost` CSP
 
 ## 常用命令
 
@@ -37,6 +39,27 @@ pnpm zip            # 打包分发
 ```
 
 本机工具链安全分类服务偶尔会超时导致 `pnpm compile` 无法启动，此时如实报告"未取得验证证据"，不要声称编译/测试通过。
+
+## 开发模式与生产模式
+
+- `pnpm dev` → 默认输出 `.output/chrome-mv3-dev`，终端必须保持运行；WXT 会自动在开发版 CSP 中放行 `http://localhost:3001`，不要手改生产 manifest。
+- `pnpm build` → 输出 `.output/chrome-mv3`，不应包含 `localhost:3001`、`@vite/client`、`virtual:wxt-*`。
+- Chrome 中移除旧扩展、关闭旧扩展页面后再重新加载对应目录。`chrome://extensions` 的错误面板会保留历史错误，必要时「清除全部」。
+- 若出现 `script-src 'self'` 拦截 3001，先确认 Chrome 加载的是哪个目录、开发服务器是否在跑，不要把开发版脚本塞进生产包。
+- 开发前检查 `NODE_ENV`；若为 `production`，先 `unset NODE_ENV` 再 `pnpm dev`，避免产物目录混用。
+
+## 本机已验证配置（2026-12-02）
+
+```text
+接口类型：gpt-sovits-fabric-v1
+服务地址：http://127.0.0.1:9881/v1
+请求超时：180000 ms
+角色：run_v1（run_v1）
+语速：1
+缓存上限：512 MB
+```
+
+设置页「读取角色」「保存配置」「连接测试与试听」均已通过；连接测试会先校验 `/audio/voices` 中存在该角色，再请求 `/audio/speech` 并返回 WAV。
 
 ## 项目结构
 
@@ -60,7 +83,7 @@ src/
 ├─ components/                # player / reader / provider
 └─ types/  utils/
 tests/unit/                   # Vitest；tests/integration、tests/e2e 目前只有 README
-docs/                         # architecture / message-protocol / storage-design / text-segmentation / gpt-sovits-api
+docs/                         # development（上手/排障）/ architecture / message-protocol / storage-design / text-segmentation / gpt-sovits-api
 ```
 
 ## 架构红线（改动前必读）
@@ -73,7 +96,7 @@ docs/                         # architecture / message-protocol / storage-design
    Fabric Profile 的参考音频与参考文本由 Fabric 按角色管理，扩展只保存 `voiceId`/`voiceName`。
 6. **缓存统计走 `audioCacheMeta` 轻量表**（schema v2），不要把 `audioCache.toArray()` 全量 Blob 读进内存。LRU 在合成写入后异步触发，保护当前 cacheKey。
 7. **分段保留原文偏移**：`splitText` 返回 `charStart/charEnd`，短句合并取原文切片，不插入空格。`createSegments` 哈希并发上限 8。
-8. **高亮用 CSS Custom Highlight API**（`content/highlighter.ts`），不支持时回退 outline；文本索引带 MutationObserver 失效缓存，不要每句全页扫两遍。
+8. **高亮用 CSS Custom Highlight API**（`content/highlighter.ts`），不支持时回退 outline；文本索引带 MutationObserver 失效缓存，不要每句全页扫两遍。注意：当前缺少 `::highlight(reader-current)` 样式，现代 Chrome 上高亮不可见，已列入待修问题。
 9. **正文提取在 `document.cloneNode(true)` 副本上运行**，不改原页面；内容脚本有 `__gptSovitsReaderReady__` 注入守卫，避免监听器累积。
 
 ## 代码规范
@@ -86,10 +109,10 @@ docs/                         # architecture / message-protocol / storage-design
 
 ## 开发流程
 
-1. 从 `main` 切功能分支（当前 `main` 上只有首个提交，其余文件尚未跟踪）
-2. 开发 + 单元测试 + 本地加载 `.output/chrome-mv3` 实测
+1. 从 `main` 切功能分支，不要把实验性改动直接堆在 `main`
+2. 开发 + 单元测试 + 本地实测：开发模式加载 `.output/chrome-mv3-dev`，生产验收加载 `.output/chrome-mv3`
 3. 提交 PR，审查通过后合并
-4. CI 必须全绿：`compile / test / lint / format:check / build`
+4. CI 必须全绿：`compile / test / lint / format:check / build`。当前基线（2026-12-02）这五项均已通过。
 
 ## 安全与隐私
 
@@ -101,7 +124,7 @@ docs/                         # architecture / message-protocol / storage-design
 - 日志只记录时间、耗时、状态码与截断错误摘要，不记录完整正文、参考文本、token
 - 试听与文章音频隔离，避免互相覆盖状态
 
-## 数据库（Dexie，schema v2）
+## 数据库（Dexie，schema v3）
 
 - `providers`（id, type, updatedAt）：TTS 服务配置
 - `voicePresets`（id, providerId, updatedAt）：声音预设，含 revision 用于缓存失效
@@ -112,13 +135,15 @@ docs/                         # architecture / message-protocol / storage-design
 - `audioCacheMeta`（cacheKey, lastUsedAt, byteSize）：v2 新增，LRU/用量统计不加载 Blob
 - `playbackStates`（articleId, status, updatedAt）：阅读进度
 - `synthesisJobs`（id, articleId, segmentId, playbackSessionId, status, cacheKey, [status+priority]）：合成任务记录
+- `segmentHistory`（id, playedAt, articleId, [articleId+ordinal]）：真正开始播放的句子摘要与 cacheKey，不复制 Blob；0–50 条由 `AppSettings.historyLimit` 控制
 
 新增表/索引必须升 `version(n)` 并在 `storage/migrations/index.ts` 记录；升级逻辑放 `db.ts` 的 `.upgrade()`。
 
 ## 已知未完成 / 待验证
 
-- Fabric OpenAI 兼容接口已在本机实测（`http://127.0.0.1:9881/v1`，`GET /audio/voices`、`POST /audio/speech` 返回 WAV）；旧 `gpt-sovits-api-v2` 仍未在真实部署验证
+- Fabric OpenAI 兼容接口已在本机实测（`http://127.0.0.1:9881/v1`，`GET /audio/voices`、`POST /audio/speech` 返回 WAV；扩展端连接测试与试听通过，角色 `run_v1`）；旧 `gpt-sovits-api-v2` 仍未在真实部署验证
 - 参考音频/参考文本选择在 Fabric「合成」页完成，扩展只选择角色；Fabric 原始 WebSocket JSON-RPC（需本机 Bearer 凭据）未接入
 - 自动权重切换、上传参考音频、站点规则、PDF/EPUB、右键菜单（`contextMenus` 权限已声明但菜单未注册）未实现
 - E2E / Playwright 未接入；Offscreen、权限、冷启动恢复需在目标 Chrome 实测
 - 多 Provider 类型当前只有 `gpt-sovits`
+- 已确认但未修复：高亮缺少 `::highlight(reader-current)` 样式；Side Panel 新文章沿用旧进度序号；播放控制器存在冷启动/并发竞态；长错误体可能丢失错误码。完整清单与行号见 `docs/development.md` 的「已知问题」
