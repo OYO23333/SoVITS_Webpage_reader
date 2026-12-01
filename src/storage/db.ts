@@ -35,6 +35,20 @@ export interface AudioCacheMeta {
   lastUsedAt: number;
 }
 
+export interface SegmentHistoryEntry {
+  id: string;
+  articleId: string;
+  articleTitle: string;
+  segmentId?: string;
+  ordinal: number;
+  text: string;
+  cacheKey: string;
+  voicePresetId: string;
+  voiceId?: string;
+  speedFactor?: number;
+  playedAt: number;
+}
+
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
 
 export interface SynthesisJob {
@@ -66,6 +80,7 @@ export class ReaderDatabase extends Dexie {
   audioCacheMeta!: EntityTable<AudioCacheMeta, "cacheKey">;
   playbackStates!: EntityTable<PlaybackState, "articleId">;
   synthesisJobs!: EntityTable<SynthesisJob, "id">;
+  segmentHistory!: EntityTable<SegmentHistoryEntry, "id">;
 
   constructor() {
     super("gpt-sovits-reader");
@@ -96,6 +111,9 @@ export class ReaderDatabase extends Dexie {
           })),
         );
       });
+    this.version(3).stores({
+      segmentHistory: "id, playedAt, articleId, [articleId+ordinal]",
+    });
   }
 }
 

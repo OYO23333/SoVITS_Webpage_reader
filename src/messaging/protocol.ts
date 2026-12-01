@@ -45,6 +45,23 @@ export type MessageMap = {
   };
   "cache/clear": { request: undefined; response: void };
   "cache/usage": { request: undefined; response: { bytes: number; limitBytes: number } };
+  "settings/get": {
+    request: undefined;
+    response: import("@/types/settings").AppSettings;
+  };
+  "settings/update": {
+    request: Partial<import("@/types/settings").AppSettings>;
+    response: import("@/types/settings").AppSettings;
+  };
+  "history/articles": {
+    request: { limit: number };
+    response: import("@/types/history").ArticleHistoryItem[];
+  };
+  "history/segments": {
+    request: { limit: number };
+    response: import("@/types/history").SegmentHistoryItem[];
+  };
+  "history/segments/clear": { request: undefined; response: void };
   "offscreen/play": {
     request: {
       cacheKey: string;

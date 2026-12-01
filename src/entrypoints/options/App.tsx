@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { sendMessage } from "@/messaging/client";
 import { parseBaseUrl } from "@/services/permission-service";
+import { AdvancedParamsPanel } from "@/components/provider/AdvancedParamsPanel";
+import { clampHistoryLimit } from "@/core/history/history-policy";
+import { normalizePresetForSave } from "@/core/settings/inference-params";
 import { toUserMessage } from "@/utils/error-messages";
 import { DEFAULT_PRESET, DEFAULT_PROVIDER, DEFAULT_SETTINGS } from "@/types/settings";
 import type { ApiProfile, ProviderConfig, VoiceInfo, VoicePreset } from "@/types/provider";
@@ -30,6 +33,7 @@ export default function App() {
     limitBytes: DEFAULT_SETTINGS.cacheLimitBytes,
   });
   const [cacheBusy, setCacheBusy] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(DEFAULT_SETTINGS.historyLimit);
   const isFabric = provider.apiProfile === "gpt-sovits-fabric-v1";
 
   function formatBytes(bytes: number): string {
@@ -85,6 +89,8 @@ export default function App() {
       }
       const usage = await sendMessage("cache/usage", undefined).catch(() => undefined);
       if (usage) setCacheUsage(usage);
+      const settings = await sendMessage("settings/get", undefined).catch(() => undefined);
+      if (settings) setHistoryLimit(settings.historyLimit);
     })();
   }, []);
 
@@ -98,14 +104,6 @@ export default function App() {
 
   function updatePreset(patch: Partial<VoicePreset>): void {
     setPreset((current) => ({ ...current, ...patch }));
-  }
-
-  function updateSpeed(value: number): void {
-    if (!Number.isFinite(value)) return;
-    setPreset((current) => ({
-      ...current,
-      inferenceParams: { ...current.inferenceParams, speedFactor: value },
-    }));
   }
 
   function changeProfile(apiProfile: ApiProfile): void {
@@ -170,10 +168,12 @@ export default function App() {
     try {
       validate();
       await requestOrigin();
-      await sendMessage("config/save", {
-        provider,
-        preset: { ...preset, revision: preset.revision + 1 },
+      const normalized = normalizePresetForSave({
+        ...preset,
+        revision: preset.revision + 1,
       });
+      await sendMessage("config/save", { provider, preset: normalized });
+      setPreset(normalized);
       setMessage(
         isFabric
           ? "设置已保存。选中网页后即可开始朗读。"
@@ -190,12 +190,27 @@ export default function App() {
     try {
       validate();
       await requestOrigin();
-      const result = await sendMessage("config/test", { provider, preset });
+      const result = await sendMessage("config/test", {
+        provider,
+        preset: normalizePresetForSave(preset),
+      });
       setMessage(`${result.message}（${result.latencyMs} ms）`);
     } catch (error) {
       setMessage(toUserMessage(error));
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function changeHistoryLimit(value: number): Promise<void> {
+    const next = clampHistoryLimit(value);
+    setHistoryLimit(next);
+    try {
+      const settings = await sendMessage("settings/update", { historyLimit: next });
+      setHistoryLimit(settings.historyLimit);
+      setMessage(next === 0 ? "历史记录已关闭。" : `历史记录保留 ${next} 条。`);
+    } catch (error) {
+      setMessage(toUserMessage(error));
     }
   }
 
@@ -282,17 +297,6 @@ export default function App() {
             <button type="button" disabled={voiceBusy} onClick={() => void loadVoices()}>
               {voiceBusy ? "读取中…" : "读取角色"}
             </button>
-            <label>
-              语速（0.5–2.0）
-              <input
-                type="number"
-                min="0.5"
-                max="2"
-                step="0.05"
-                value={preset.inferenceParams.speedFactor ?? 1}
-                onChange={(event) => updateSpeed(Number(event.target.value))}
-              />
-            </label>
             <p className="hint">
               参考音频与参考文本由 Fabric 按角色管理：接口使用「合成」页为该角色选中的主参考，
               未选择时用角色列表第一条（须为 3–10 秒）。本扩展固定请求 WAV，避免浏览器解码问题。
@@ -316,24 +320,9 @@ export default function App() {
                 onChange={(event) => updatePreset({ promptText: event.target.value })}
               />
             </label>
-            <div className="fields">
-              <label>
-                正文语言
-                <input
-                  value={preset.textLanguage}
-                  onChange={(event) => updatePreset({ textLanguage: event.target.value })}
-                />
-              </label>
-              <label>
-                参考语言
-                <input
-                  value={preset.promptLanguage}
-                  onChange={(event) => updatePreset({ promptLanguage: event.target.value })}
-                />
-              </label>
-            </div>
           </>
         )}
+        <AdvancedParamsPanel preset={preset} isFabric={isFabric} onChange={updatePreset} />
         <button className="primary" type="submit">
           保存配置
         </button>{" "}
@@ -348,6 +337,18 @@ export default function App() {
       <button type="button" disabled={cacheBusy} onClick={() => void clearCache()}>
         {cacheBusy ? "清空中…" : "清空音频缓存"}
       </button>
+      <label>
+        历史记录条数（0–50，0 为关闭）
+        <input
+          type="number"
+          min="0"
+          max="50"
+          step="1"
+          value={historyLimit}
+          onChange={(event) => setHistoryLimit(Number(event.target.value))}
+          onBlur={(event) => void changeHistoryLimit(Number(event.target.value))}
+        />
+      </label>
       {message && (
         <p role="status" aria-live="polite">
           {message}

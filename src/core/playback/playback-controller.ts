@@ -1,6 +1,6 @@
 import type { ArticleSegment } from "@/types/article";
 import type { PlaybackProgress, PlaybackStatus } from "@/types/playback";
-import { getSegments } from "@/storage/repositories/article-repository";
+import { getArticle, getSegments, touchArticle } from "@/storage/repositories/article-repository";
 import { getActiveConfiguration } from "@/storage/repositories/preset-repository";
 import { getPlaybackState, updatePlaybackState } from "@/storage/repositories/progress-repository";
 import { synthesizeSegment } from "@/services/synthesis-service";
@@ -11,6 +11,8 @@ import { announcePlayback } from "@/messaging/events";
 import { SerialScheduler } from "@/core/queue/synthesis-scheduler";
 import { SessionRegistry } from "@/core/queue/cancellation";
 import { clearAudioCache } from "@/core/cache/audio-cache";
+import { makeSegmentHistoryId, summarizeHistoryText } from "@/core/history/history-policy";
+import { recordSegmentHistory } from "@/storage/repositories/history-repository";
 import { toUserMessage } from "@/utils/error-messages";
 import { logger } from "@/utils/logger";
 
@@ -31,6 +33,7 @@ export class PlaybackController {
   private scheduler = new SerialScheduler();
   private segments: ArticleSegment[] = [];
   private articleId = "";
+  private articleTitle = "";
   private ordinal = 0;
   private status: PlaybackStatus = "idle";
   private error: string | undefined;
@@ -41,6 +44,13 @@ export class PlaybackController {
   private prefetchKey: string | undefined;
   private restorePromise: Promise<void> | undefined;
   private lastPersistedOffsetAt = 0;
+
+  private activeCacheKey: string | undefined;
+  private activeOrdinal = -1;
+  private activeVoicePresetId = "";
+  private activeVoiceId: string | undefined;
+  private activeSpeedFactor = 1;
+  private recordedPlayback = new Set<string>();
 
   get snapshot(): PlaybackProgress {
     return {
@@ -71,9 +81,11 @@ export class PlaybackController {
       if (active?.sessionId && active.articleId && RESUMABLE_STATUSES.includes(active.status)) {
         const segments = await getSegments(active.articleId);
         if (segments.length && !this.sessionId) {
+          const article = await getArticle(active.articleId);
           this.sessions.adopt(active.sessionId);
           this.sessionId = active.sessionId;
           this.articleId = active.articleId;
+          this.articleTitle = article?.title ?? "";
           this.segments = segments;
           this.ordinal = Math.max(0, Math.min(active.currentOrdinal, segments.length - 1));
           this.status = active.status;
@@ -116,9 +128,13 @@ export class PlaybackController {
     if (!last?.articleId) return;
     const state = await getPlaybackState(last.articleId);
     if (!state || state.completed) return;
-    const segments = await getSegments(last.articleId);
+    const [segments, article] = await Promise.all([
+      getSegments(last.articleId),
+      getArticle(last.articleId),
+    ]);
     if (!segments.length) return;
     this.articleId = last.articleId;
+    this.articleTitle = article?.title ?? "";
     this.segments = segments;
     this.ordinal = Math.max(0, Math.min(state.currentOrdinal, segments.length - 1));
     this.segmentOffsetMs = state.segmentOffsetMs;
@@ -142,7 +158,8 @@ export class PlaybackController {
 
   async start(articleId: string, startOrdinal = 0, tabId?: number): Promise<PlaybackProgress> {
     await this.ensureRestored();
-    const segments = await getSegments(articleId);
+    const [article, segments] = await Promise.all([getArticle(articleId), getSegments(articleId)]);
+    if (!article) throw new Error("文章不存在");
     if (!segments.length) throw new Error("文章没有可朗读分段");
 
     const previousTabId = this.tabId;
@@ -155,12 +172,17 @@ export class PlaybackController {
     await this.sendOffscreen({ action: "stop" });
 
     this.articleId = articleId;
+    this.articleTitle = article.title;
     this.prefetchKey = undefined;
     this.segments = segments;
     this.ordinal = Math.max(0, Math.min(startOrdinal, segments.length - 1));
     this.error = undefined;
     this.segmentOffsetMs = 0;
     this.lastPersistedOffsetAt = 0;
+    this.activeCacheKey = undefined;
+    this.activeOrdinal = -1;
+    this.recordedPlayback.clear();
+    void touchArticle(articleId).catch((error) => logger.error("刷新文章打开时间失败", error));
     await updatePlaybackState(articleId, {
       sessionId: session.id,
       currentOrdinal: this.ordinal,
@@ -185,6 +207,9 @@ export class PlaybackController {
         // 权重切换与合成未来也在同一 SerialScheduler 事务内。
         const result = await this.scheduler.enqueue(async () => {
           const { provider, preset } = await getActiveConfiguration();
+          this.activeVoicePresetId = preset.id;
+          this.activeVoiceId = preset.voiceId;
+          this.activeSpeedFactor = preset.inferenceParams.speedFactor ?? 1;
           return synthesizeSegment(
             segment.normalizedText,
             signal,
@@ -193,6 +218,8 @@ export class PlaybackController {
           );
         });
         if (!this.sessions.isCurrent(sessionId) || this.ordinal !== ordinal) return;
+        this.activeCacheKey = result.cacheKey;
+        this.activeOrdinal = ordinal;
         const settings = await getSettings();
         await chrome.runtime.sendMessage({
           protocolVersion: 1,
@@ -251,6 +278,42 @@ export class PlaybackController {
     this.publish();
   }
 
+  /** timeupdate 才算真正开始朗读；预取和入队不写历史。 */
+  private recordPlayback(sessionId: string, ordinal: number, cacheKey: string): void {
+    const dedupeKey = `${sessionId}:${ordinal}:${cacheKey}`;
+    if (this.recordedPlayback.has(dedupeKey)) return;
+    this.recordedPlayback.add(dedupeKey);
+
+    const segment = this.segments[ordinal];
+    const articleId = this.articleId;
+    if (!segment || !articleId) return;
+
+    const articleTitle = this.articleTitle;
+    const voicePresetId = this.activeVoicePresetId;
+    const voiceId = this.activeVoiceId;
+    const speedFactor = this.activeSpeedFactor;
+    void (async () => {
+      const settings = await getSettings();
+      if (settings.historyLimit <= 0) return;
+      await recordSegmentHistory(
+        {
+          id: makeSegmentHistoryId(articleId, ordinal, cacheKey),
+          articleId,
+          articleTitle,
+          segmentId: segment.id,
+          ordinal,
+          text: summarizeHistoryText(segment.text),
+          cacheKey,
+          voicePresetId,
+          ...(voiceId ? { voiceId } : {}),
+          speedFactor,
+          playedAt: Date.now(),
+        },
+        settings.historyLimit,
+      );
+    })().catch((error) => logger.error("记录朗读历史失败", error));
+  }
+
   private async prefetch(
     sessionId: string,
     signal: AbortSignal,
@@ -296,6 +359,9 @@ export class PlaybackController {
       // 冷启动时持久化的序号可能落后于 Offscreen 实际播放的句子。
       if (request.ordinal > this.ordinal) this.ordinal = request.ordinal;
       this.segmentOffsetMs = request.offsetMs ?? 0;
+      if (request.ordinal === this.activeOrdinal && this.activeCacheKey) {
+        this.recordPlayback(request.sessionId, request.ordinal, this.activeCacheKey);
+      }
       if (this.articleId && Date.now() - this.lastPersistedOffsetAt >= OFFSET_PERSIST_INTERVAL_MS) {
         this.lastPersistedOffsetAt = Date.now();
         await updatePlaybackState(this.articleId, {

@@ -3,12 +3,14 @@ import { sendMessage } from "@/messaging/client";
 import { ArticlePreview } from "@/components/reader/ArticlePreview";
 import { ExtractionOptions } from "@/components/reader/ExtractionOptions";
 import { SegmentList } from "@/components/reader/SegmentList";
+import { HistoryPanel } from "@/components/history/HistoryPanel";
 import { PlayerControls } from "@/components/player/PlayerControls";
 import { ProgressBar } from "@/components/player/ProgressBar";
 import { STATUS_LABELS } from "@/components/player/PlaybackStatus";
 import { usePlayerStore } from "@/stores/player-store";
 import { toUserMessage } from "@/utils/error-messages";
 import type { ArticleInput } from "@/types/article";
+import type { ArticleHistoryItem, SegmentHistoryItem } from "@/types/history";
 
 interface ExtractionData {
   title: string;
@@ -135,6 +137,30 @@ export default function App() {
     });
   }
 
+  async function openArticleAndPlay(articleIdToOpen: string, ordinal: number): Promise<void> {
+    const saved = await sendMessage("article/get", { articleId: articleIdToOpen });
+    setText(saved.article.rawText);
+    setTitle(saved.article.title);
+    setSourceType(saved.article.sourceType);
+    setSourceUrl(saved.article.sourceUrl ?? "");
+    setAuthor(saved.article.author ?? "");
+    setLanguage(saved.article.language ?? "");
+    setArticleId(saved.article.id);
+    setTabId(undefined);
+    await sendMessage("playback/start", {
+      articleId: articleIdToOpen,
+      startOrdinal: ordinal,
+    });
+  }
+
+  function openArticleHistory(item: ArticleHistoryItem): void {
+    void withBusy(() => openArticleAndPlay(item.articleId, item.currentOrdinal));
+  }
+
+  function openSegmentHistory(item: SegmentHistoryItem): void {
+    void withBusy(() => openArticleAndPlay(item.articleId, item.ordinal));
+  }
+
   return (
     <main>
       <h1>GPT-SoVITS 阅读器</h1>
@@ -166,6 +192,11 @@ export default function App() {
       <ProgressBar current={progress.currentOrdinal} total={progress.totalSegments} />
       <p>{STATUS_LABELS[progress.status] ?? progress.status}</p>
       <PlayerControls status={progress.status} disabled={!progress.articleId} />
+      <HistoryPanel
+        refreshKey={`${progress.articleId ?? ""}:${progress.currentOrdinal}:${progress.status}`}
+        onOpenArticle={openArticleHistory}
+        onOpenSegment={openSegmentHistory}
+      />
       {(error || progress.error) && (
         <p className="error" role="alert">
           {error || progress.error}

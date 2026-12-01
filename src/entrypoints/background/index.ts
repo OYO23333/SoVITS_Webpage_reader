@@ -5,6 +5,7 @@ import {
   saveConfiguration,
   getSettings,
   listConfigurationVoices,
+  updateSettings,
 } from "@/services/settings-service";
 import { parseBaseUrl } from "@/services/permission-service";
 import { testVoice } from "@/services/voice-test-service";
@@ -12,6 +13,11 @@ import { getArticle, getSegments, listArticles } from "@/storage/repositories/ar
 import { recoverInterruptedJobs } from "@/storage/repositories/progress-repository";
 import { playbackController } from "@/core/playback/playback-controller";
 import { clearAudioCache, getCacheUsage } from "@/core/cache/audio-cache";
+import {
+  clearSegmentHistory,
+  listArticleHistory,
+  listSegmentHistory,
+} from "@/storage/repositories/history-repository";
 import { logger } from "@/utils/logger";
 
 export default defineBackground(() => {
@@ -59,6 +65,11 @@ export default defineBackground(() => {
       bytes: await getCacheUsage(),
       limitBytes: (await getSettings()).cacheLimitBytes,
     }),
+    "settings/get": () => getSettings(),
+    "settings/update": (patch) => updateSettings(patch),
+    "history/articles": ({ limit }) => listArticleHistory(limit),
+    "history/segments": ({ limit }) => listSegmentHistory(limit),
+    "history/segments/clear": () => clearSegmentHistory(),
     "offscreen/event": (payload) => playbackController.handleOffscreenEvent(payload),
     // offscreen/play、offscreen/control、offscreen/voice-test 只由 Offscreen 监听。
   });

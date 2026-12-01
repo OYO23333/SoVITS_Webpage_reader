@@ -8,6 +8,8 @@ export interface AppSettings {
   autoPlay: boolean;
   highlightEnabled: boolean;
   cacheLimitBytes: number;
+  /** 文章历史与句子音频历史的保留条数；0 表示关闭历史记录。 */
+  historyLimit: number;
   theme: "light" | "dark" | "system";
 }
 
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoPlay: false,
   highlightEnabled: true,
   cacheLimitBytes: 512 * 1024 * 1024,
+  historyLimit: 20,
   theme: "system",
 };
 
