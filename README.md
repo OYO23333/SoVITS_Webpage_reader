@@ -1,0 +1,41 @@
+# GPT-SoVITS 阅读器
+
+网页正文阅读器 + GPT-SoVITS 语音适配器 + 分句后台播放器。Chrome Manifest V3 / WXT / React / TypeScript / Dexie。
+
+## 已实现的基础骨架
+
+- 按需注入当前网页，优先朗读选区，否则使用 Readability 提取正文。
+- 正文编辑、中英文分句、长句拆分、文章与阅读进度持久化。
+- GPT-SoVITS Fabric OpenAI 兼容接口（`/v1/audio/voices` + `/v1/audio/speech`）与旧 api_v2 Profile 适配器、WAV 签名校验、有限重试和超时取消。
+- 当前句优先、后续句预取、会话失效、播放/暂停/停止/上一句/下一句。
+- Offscreen Document 后台播放，Popup 关闭后继续。
+- Side Panel / Popup / Options、声音预设、连接测试、缓存键与 LRU 基础函数。
+- 分句、队列和 Provider 解析单元测试。
+
+## 启动
+
+```bash
+pnpm install
+pnpm dev
+```
+
+在 Chrome 的 `chrome://extensions` 中加载 WXT 输出的开发扩展；或执行：
+
+```bash
+pnpm compile
+pnpm test
+pnpm build
+```
+
+然后加载 `.output/chrome-mv3`。在 Fabric「其他 → API 与 MCP」开启「OpenAI 兼容接口」（默认 `http://127.0.0.1:9881/v1`）。打开扩展“选项”，接口类型选 Fabric，点击“读取角色”选择角色，保存并做连接测试。工具栏 → 打开阅读侧栏 → 提取网页 → 编辑 → 从头朗读。
+
+参考音频与参考文本在 Fabric「合成」页按角色管理；扩展固定请求 WAV，并在缓存键中包含角色 id。
+
+## 尚未验证/后续
+
+- Fabric OpenAI 兼容接口已在本机实测（voices 与 speech 返回 WAV）；旧 `gpt-sovits-api-v2` 未在真实部署验证。
+- 浏览器、Offscreen、站点权限和连续播放仍需在目标 Chrome 实测。
+- 自动权重切换、上传参考音频、完整任务历史、站点规则、PDF/EPUB 未实现。
+- 旧 Profile 的参考音频使用服务端路径，不能填写浏览器 `C:\fakepath` 或上传文件路径。
+
+更多说明见 `docs/`。

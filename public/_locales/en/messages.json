@@ -1,0 +1,4 @@
+{
+  "extensionName": { "message": "GPT-SoVITS Reader" },
+  "extensionDescription": { "message": "Read web articles with local GPT-SoVITS." }
+}

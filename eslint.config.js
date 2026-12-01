@@ -1,0 +1,33 @@
+import js from "@eslint/js";
+import tseslint from "typescript-eslint";
+
+export default tseslint.config(
+  {
+    // .rewrite-normalize.cjs 是一次性改写脚本，不属于扩展源码，不参与 lint。
+    ignores: [
+      "node_modules",
+      ".output",
+      ".wxt",
+      "coverage",
+      "src/wxt.d.ts",
+      ".rewrite-normalize.cjs",
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    files: ["**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+    },
+  },
+  {
+    // 该文件的职责就是匹配控制字符、零宽字符和 NBSP，这两条规则在这里必然触发。
+    files: ["src/core/segmentation/normalize.ts"],
+    rules: {
+      "no-control-regex": "off",
+      "no-irregular-whitespace": "off",
+    },
+  },
+);

@@ -1,0 +1,4 @@
+{
+  "extensionName": { "message": "GPT-SoVITS 阅读器" },
+  "extensionDescription": { "message": "提取网页正文，使用本地 GPT-SoVITS 分句朗读。" }
+}
