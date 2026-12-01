@@ -1,0 +1,68 @@
+import { extractArticle } from "@/core/extraction/extract-article";
+import { extractCurrentSelection } from "./content/selection";
+import { clearHighlight, locateAndHighlight } from "./content/highlighter";
+
+const READY_FLAG = "__gptSovitsReaderReady__";
+
+// 普通名称 + defineUnlistedScript：按需注入，不加入 manifest.content_scripts。
+export default defineUnlistedScript(() => {
+  const scope = globalThis as typeof globalThis & { [READY_FLAG]?: boolean };
+  // 重复点击“提取当前网页”时会再次注入脚本，避免监听器累积。
+  if (scope[READY_FLAG]) return;
+  scope[READY_FLAG] = true;
+
+  chrome.runtime.onMessage.addListener(
+    (message: { type?: string; payload?: unknown }, _sender, sendResponse) => {
+      if (message.type === "reader:extract") {
+        try {
+          const selection = extractCurrentSelection();
+          if (selection.trim()) {
+            sendResponse({
+              ok: true,
+              data: {
+                title: "选中文字",
+                text: selection,
+                sourceType: "selection",
+                sourceUrl: location.href,
+              },
+            });
+          } else {
+            const article = extractArticle(document);
+            sendResponse({
+              ok: true,
+              data: {
+                title: article.title,
+                text: article.rawText,
+                sourceType: "page",
+                sourceUrl: article.sourceUrl ?? location.href,
+                ...(article.author ? { author: article.author } : {}),
+                ...(article.language ? { language: article.language } : {}),
+              },
+            });
+          }
+        } catch (error) {
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        return;
+      }
+
+      if (message.type === "reader:highlight") {
+        const payload = message.payload as { text?: unknown; scroll?: unknown } | undefined;
+        if (typeof payload?.text !== "string") {
+          sendResponse({ ok: false, error: "高亮文本无效" });
+          return;
+        }
+        sendResponse({ ok: locateAndHighlight(payload.text, payload.scroll !== false) });
+        return;
+      }
+
+      if (message.type === "reader:clear-highlight") {
+        clearHighlight();
+        sendResponse({ ok: true });
+      }
+    },
+  );
+});

@@ -1,0 +1,61 @@
+import { db } from "@/storage/db";
+import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
+import type { ProviderConfig, VoicePreset } from "@/types/provider";
+import { getProvider } from "@/providers/registry";
+import { getActiveConfiguration } from "@/storage/repositories/preset-repository";
+import { AppError } from "@/utils/errors";
+
+export async function saveConfiguration(
+  provider: ProviderConfig,
+  preset: VoicePreset,
+): Promise<void> {
+  await db.transaction("rw", [db.providers, db.voicePresets], async () => {
+    await db.providers.put(provider);
+    await db.voicePresets.put(preset);
+  });
+  const settings = await getSettings();
+  await chrome.storage.local.set({
+    settings: {
+      ...settings,
+      activeProviderId: provider.id,
+      activeVoicePresetId: preset.id,
+    },
+  });
+}
+
+export async function loadConfiguration() {
+  try {
+    return await getActiveConfiguration();
+  } catch {
+    // 尚未配置时由设置页显示默认值。
+    return undefined;
+  }
+}
+
+export async function testConfiguration(provider: ProviderConfig, preset: VoicePreset) {
+  return getProvider(provider.type).testConnection(provider, preset);
+}
+
+/** 读取 Fabric 角色目录；旧的 /tts Profile 没有这个能力，会得到空列表。 */
+export async function listConfigurationVoices(provider: ProviderConfig) {
+  const adapter = getProvider(provider.type);
+  if (!adapter.listVoices) {
+    throw new AppError("UNSUPPORTED_PROFILE", "当前接口类型不支持读取角色列表");
+  }
+  return adapter.listVoices(provider);
+}
+
+export async function getSettings(): Promise<AppSettings> {
+  const result = await chrome.storage.local.get("settings");
+  const stored = (result.settings ?? {}) as Partial<AppSettings>;
+  const defined = Object.fromEntries(
+    Object.entries(stored).filter(([, value]) => value !== undefined),
+  ) as Partial<AppSettings>;
+  return { ...DEFAULT_SETTINGS, ...defined };
+}
+
+export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  const settings = { ...(await getSettings()), ...patch };
+  await chrome.storage.local.set({ settings });
+  return settings;
+}
