@@ -169,6 +169,27 @@ describe("GPT-SoVITS Provider", () => {
     }
   });
 
+  it("长结构化错误体保留错误码，日志消息仍截断为 300 字节", async () => {
+    const original = globalThis.fetch;
+    const body = JSON.stringify({ error: { message: "x".repeat(400), code: "busy" } });
+    globalThis.fetch = () => Promise.resolve(new Response(body, { status: 429 }));
+    try {
+      await expect(
+        apiFetch("/tts", "http://127.0.0.1:9880", 1000, {}, undefined, () => Promise.resolve(null)),
+      ).rejects.toSatisfy((error: unknown) => {
+        return (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "UPSTREAM_busy" &&
+          error.message.includes("x".repeat(300)) &&
+          !error.message.includes("x".repeat(301))
+        );
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it("映射 Fabric OpenAI 兼容请求字段", () => {
     const request = mapFabricSpeechRequest("你好", {
       ...FABRIC_PRESET,

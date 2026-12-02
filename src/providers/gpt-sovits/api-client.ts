@@ -1,6 +1,7 @@
 import { AppError } from "@/utils/errors";
 
 const MAX_ERROR_BODY_BYTES = 300;
+const MAX_STRUCTURED_ERROR_BODY_BYTES = 16 * 1024;
 
 export function parseProviderUrl(value: string): URL {
   let url: URL;
@@ -67,7 +68,7 @@ export function parseUpstreamError(summary: string): UpstreamErrorDetail | undef
       message: typeof parsed.error?.message === "string" ? parsed.error.message : "",
     };
   } catch {
-    // 错误体可能被 300 字节截断，按原始文本处理。
+    // 超长或不完整错误体按原始文本摘要处理。
     return undefined;
   }
 }
@@ -142,15 +143,16 @@ export async function apiFetch<T>(
       controller.signal,
     );
     if (!response.ok) {
-      const summary = await consumeWithAbort(
-        () => readTextLimited(response, MAX_ERROR_BODY_BYTES),
+      const body = await consumeWithAbort(
+        () => readTextLimited(response, MAX_STRUCTURED_ERROR_BODY_BYTES),
         controller.signal,
       );
+      const summary = body.slice(0, MAX_ERROR_BODY_BYTES);
       const retryable = response.status === 429 || response.status >= 500;
-      const upstream = parseUpstreamError(summary);
+      const upstream = parseUpstreamError(body);
       throw new AppError(
         upstream ? `UPSTREAM_${upstream.code}` : `HTTP_${response.status}`,
-        `GPT-SoVITS 返回 ${response.status}: ${upstream?.message || summary}`,
+        `GPT-SoVITS 返回 ${response.status}: ${upstream?.message.slice(0, MAX_ERROR_BODY_BYTES) || summary}`,
         retryable,
         response.status,
       );
