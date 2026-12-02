@@ -30,6 +30,11 @@ interface PersistedPlayback {
   currentOrdinal: number;
   status: PlaybackStatus;
   tabId?: number;
+  /** 当前句的缓存键；冷启动接管后据此补记朗读历史。 */
+  cacheKey?: string;
+  voicePresetId?: string;
+  voiceId?: string;
+  speedFactor?: number;
 }
 
 export class PlaybackController {
@@ -54,7 +59,8 @@ export class PlaybackController {
   private activeVoicePresetId = "";
   private activeVoiceId: string | undefined;
   private activeSpeedFactor = 1;
-  private recordedPlayback = new Set<string>();
+  /** 只用于压掉同一句连续 timeupdate 的重复写入；离开该句后允许重新记录。 */
+  private lastRecorded: { ordinal: number; cacheKey: string } | undefined;
 
   get snapshot(): PlaybackProgress {
     return {
@@ -97,6 +103,14 @@ export class PlaybackController {
           this.error = undefined;
           this.segmentOffsetMs = 0;
           this.prefetchKey = undefined;
+          this.activeCacheKey = active.cacheKey;
+          this.activeOrdinal = active.cacheKey ? this.ordinal : -1;
+          this.activeVoicePresetId = active.voicePresetId ?? "";
+          this.activeVoiceId = active.voiceId;
+          this.activeSpeedFactor = active.speedFactor ?? 1;
+          void touchArticle(active.articleId).catch((error) =>
+            logger.error("刷新文章打开时间失败", error),
+          );
           this.publish();
           return;
         }
@@ -116,6 +130,10 @@ export class PlaybackController {
       currentOrdinal: this.ordinal,
       status: this.status,
       ...(this.tabId !== undefined ? { tabId: this.tabId } : {}),
+      ...(this.activeCacheKey ? { cacheKey: this.activeCacheKey } : {}),
+      ...(this.activeVoicePresetId ? { voicePresetId: this.activeVoicePresetId } : {}),
+      ...(this.activeVoiceId ? { voiceId: this.activeVoiceId } : {}),
+      speedFactor: this.activeSpeedFactor,
     };
     void chrome.storage.session.set({ [ACTIVE_PLAYBACK_KEY]: active }).catch(() => undefined);
   }
@@ -185,7 +203,10 @@ export class PlaybackController {
     this.lastPersistedOffsetAt = 0;
     this.activeCacheKey = undefined;
     this.activeOrdinal = -1;
-    this.recordedPlayback.clear();
+    this.activeVoicePresetId = "";
+    this.activeVoiceId = undefined;
+    this.activeSpeedFactor = 1;
+    this.lastRecorded = undefined;
     void touchArticle(articleId).catch((error) => logger.error("刷新文章打开时间失败", error));
     await updatePlaybackState(articleId, {
       sessionId: session.id,
@@ -283,14 +304,13 @@ export class PlaybackController {
   }
 
   /** timeupdate 才算真正开始朗读；预取和入队不写历史。 */
-  private recordPlayback(sessionId: string, ordinal: number, cacheKey: string): void {
-    const dedupeKey = `${sessionId}:${ordinal}:${cacheKey}`;
-    if (this.recordedPlayback.has(dedupeKey)) return;
-    this.recordedPlayback.add(dedupeKey);
+  private recordPlayback(ordinal: number, cacheKey: string): void {
+    if (this.lastRecorded?.ordinal === ordinal && this.lastRecorded.cacheKey === cacheKey) return;
 
     const segment = this.segments[ordinal];
     const articleId = this.articleId;
     if (!segment || !articleId) return;
+    this.lastRecorded = { ordinal, cacheKey };
 
     const articleTitle = this.articleTitle;
     const voicePresetId = this.activeVoicePresetId;
@@ -364,7 +384,7 @@ export class PlaybackController {
       if (request.ordinal > this.ordinal) this.ordinal = request.ordinal;
       this.segmentOffsetMs = request.offsetMs ?? 0;
       if (request.ordinal === this.activeOrdinal && this.activeCacheKey) {
-        this.recordPlayback(request.sessionId, request.ordinal, this.activeCacheKey);
+        this.recordPlayback(request.ordinal, this.activeCacheKey);
       }
       if (this.articleId && Date.now() - this.lastPersistedOffsetAt >= OFFSET_PERSIST_INTERVAL_MS) {
         this.lastPersistedOffsetAt = Date.now();
