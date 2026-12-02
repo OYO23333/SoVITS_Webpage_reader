@@ -6,6 +6,15 @@ import { getProvider } from "@/providers/registry";
 import { getActiveConfiguration } from "@/storage/repositories/preset-repository";
 import { AppError } from "@/utils/errors";
 
+let settingsWriteQueue: Promise<unknown> = Promise.resolve();
+
+/** chrome.storage 没有读改写事务；所有完整设置写回都经同一队列，避免后写者恢复旧字段。 */
+function enqueueSettingsWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = settingsWriteQueue.then(operation, operation);
+  settingsWriteQueue = result.catch(() => undefined);
+  return result;
+}
+
 export async function saveConfiguration(
   provider: ProviderConfig,
   preset: VoicePreset,
@@ -14,13 +23,15 @@ export async function saveConfiguration(
     await db.providers.put(provider);
     await db.voicePresets.put(preset);
   });
-  const settings = await getSettings();
-  await chrome.storage.local.set({
-    settings: {
-      ...settings,
-      activeProviderId: provider.id,
-      activeVoicePresetId: preset.id,
-    },
+  await enqueueSettingsWrite(async () => {
+    const settings = await getSettings();
+    await chrome.storage.local.set({
+      settings: {
+        ...settings,
+        activeProviderId: provider.id,
+        activeVoicePresetId: preset.id,
+      },
+    });
   });
 }
 
@@ -56,11 +67,13 @@ export async function getSettings(): Promise<AppSettings> {
 }
 
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-  const merged = { ...(await getSettings()), ...patch };
-  const settings: AppSettings = {
-    ...merged,
-    historyLimit: clampHistoryLimit(merged.historyLimit),
-  };
-  await chrome.storage.local.set({ settings });
-  return settings;
+  return enqueueSettingsWrite(async () => {
+    const merged = { ...(await getSettings()), ...patch };
+    const settings: AppSettings = {
+      ...merged,
+      historyLimit: clampHistoryLimit(merged.historyLimit),
+    };
+    await chrome.storage.local.set({ settings });
+    return settings;
+  });
 }
