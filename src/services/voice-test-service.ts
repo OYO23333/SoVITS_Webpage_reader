@@ -1,4 +1,4 @@
-import { db } from "@/storage/db";
+import { deleteCachedAudio, putCachedAudio } from "@/core/cache/audio-cache";
 import { ensureOffscreen } from "@/services/offscreen-service";
 import { getProvider } from "@/providers/registry";
 import type { ProviderConfig, VoicePreset } from "@/types/provider";
@@ -8,7 +8,8 @@ export async function testVoice(provider: ProviderConfig, preset: VoicePreset) {
   if (!result.ok || !result.audio) return result;
 
   const cacheKey = `voice-test:${crypto.randomUUID()}`;
-  await db.audioCache.put({
+  const now = Date.now();
+  await putCachedAudio({
     cacheKey,
     providerId: provider.id,
     voicePresetId: preset.id,
@@ -16,14 +17,9 @@ export async function testVoice(provider: ProviderConfig, preset: VoicePreset) {
     textHash: "connection-test",
     requestFingerprint: cacheKey,
     ...result.audio,
-    createdAt: Date.now(),
-    lastUsedAt: Date.now(),
+    createdAt: now,
+    lastUsedAt: now,
     useCount: 0,
-  });
-  await db.audioCacheMeta.put({
-    cacheKey,
-    byteSize: result.audio.byteSize,
-    lastUsedAt: Date.now(),
   });
 
   try {
@@ -36,8 +32,7 @@ export async function testVoice(provider: ProviderConfig, preset: VoicePreset) {
       payload: { cacheKey },
     });
   } catch (error) {
-    await db.audioCache.delete(cacheKey).catch(() => undefined);
-    await db.audioCacheMeta.delete(cacheKey).catch(() => undefined);
+    await deleteCachedAudio(cacheKey).catch(() => undefined);
     throw error;
   }
   return result;
