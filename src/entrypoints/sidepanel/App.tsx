@@ -129,9 +129,12 @@ export default function App() {
   function start(): void {
     void withBusy(async () => {
       const id = articleId || (await persistArticle());
+      const isCurrentArticle = progress.articleId === id;
+      const startOrdinal =
+        isCurrentArticle && progress.status !== "completed" ? progress.currentOrdinal : 0;
       await sendMessage("playback/start", {
         articleId: id,
-        startOrdinal: articleId ? progress.currentOrdinal : 0,
+        startOrdinal,
         ...(tabId !== undefined ? { tabId } : {}),
       });
     });
