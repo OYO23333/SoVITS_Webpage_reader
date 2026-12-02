@@ -59,6 +59,8 @@ export class PlaybackController {
   private activeVoicePresetId = "";
   private activeVoiceId: string | undefined;
   private activeSpeedFactor = 1;
+  private persistenceQueue: Promise<void> = Promise.resolve();
+  private startQueue: Promise<void> = Promise.resolve();
   /** 只用于压掉同一句连续 timeupdate 的重复写入；离开该句后允许重新记录。 */
   private lastRecorded: { ordinal: number; cacheKey: string } | undefined;
 
@@ -112,6 +114,10 @@ export class PlaybackController {
             logger.error("刷新文章打开时间失败", error),
           );
           this.publish();
+          if (active.status === "loading") {
+            const restored = this.sessions.continue(active.sessionId);
+            if (restored) void this.run(restored.id, restored.signal);
+          }
           return;
         }
       }
@@ -135,11 +141,19 @@ export class PlaybackController {
       ...(this.activeVoiceId ? { voiceId: this.activeVoiceId } : {}),
       speedFactor: this.activeSpeedFactor,
     };
-    void chrome.storage.session.set({ [ACTIVE_PLAYBACK_KEY]: active }).catch(() => undefined);
+    void this.enqueuePersistence(() =>
+      chrome.storage.session.set({ [ACTIVE_PLAYBACK_KEY]: active }),
+    );
   }
 
   private clearPersisted(): void {
-    void chrome.storage.session.remove(ACTIVE_PLAYBACK_KEY).catch(() => undefined);
+    void this.enqueuePersistence(() => chrome.storage.session.remove(ACTIVE_PLAYBACK_KEY));
+  }
+
+  /** storage 写入没有完成顺序保证，按会话变更顺序串行执行，禁止旧 set 越过新 remove。 */
+  private enqueuePersistence(operation: () => Promise<void>): Promise<void> {
+    this.persistenceQueue = this.persistenceQueue.then(operation, operation).catch(() => undefined);
+    return this.persistenceQueue;
   }
 
   /** SW 冷启动后没有任何持久化会话时，用最近一次文章状态作为续播入口。 */
@@ -179,20 +193,33 @@ export class PlaybackController {
   }
 
   async start(articleId: string, startOrdinal = 0, tabId?: number): Promise<PlaybackProgress> {
+    const result = this.startQueue.then(() => this.startExclusive(articleId, startOrdinal, tabId));
+    this.startQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  /** Offscreen 初始化会跨多个 await；启动事务串行执行，避免共享字段被另一个会话覆盖。 */
+  private async startExclusive(
+    articleId: string,
+    startOrdinal: number,
+    tabId?: number,
+  ): Promise<PlaybackProgress> {
     await this.ensureRestored();
     const [article, segments] = await Promise.all([getArticle(articleId), getSegments(articleId)]);
     if (!article) throw new Error("文章不存在");
     if (!segments.length) throw new Error("文章没有可朗读分段");
+
+    await ensureOffscreen();
+    await this.sendOffscreen({ action: "stop" });
 
     const previousTabId = this.tabId;
     const session = this.sessions.start();
     this.sessionId = session.id;
     this.tabId = tabId;
     if (previousTabId !== undefined && previousTabId !== tabId) this.clearHighlight(previousTabId);
-
-    await ensureOffscreen();
-    await this.sendOffscreen({ action: "stop" });
-
     this.articleId = articleId;
     this.articleTitle = article.title;
     this.prefetchKey = undefined;
@@ -217,13 +244,18 @@ export class PlaybackController {
     });
     this.persistActive();
     void this.run(session.id, session.signal);
-    return this.publish();
+    const snapshot = this.publish();
+    await this.persistenceQueue;
+    return snapshot;
   }
 
   private async run(sessionId: string, signal: AbortSignal): Promise<void> {
+    const session = this.sessions.continue(sessionId);
+    if (!session) return;
     while (this.sessions.isCurrent(sessionId) && this.ordinal < this.segments.length) {
       const ordinal = this.ordinal;
       const segment = this.segments[ordinal];
+      const articleId = this.articleId;
       if (!segment) return;
       this.status = "loading";
       this.error = undefined;
@@ -232,6 +264,8 @@ export class PlaybackController {
         // 权重切换与合成未来也在同一 SerialScheduler 事务内。
         const result = await this.scheduler.enqueue(async () => {
           const { provider, preset } = await getActiveConfiguration();
+          if (!this.sessions.isCurrent(sessionId))
+            throw new DOMException("操作已取消", "AbortError");
           this.activeVoicePresetId = preset.id;
           this.activeVoiceId = preset.voiceId;
           this.activeSpeedFactor = preset.inferenceParams.speedFactor ?? 1;
@@ -239,7 +273,7 @@ export class PlaybackController {
             segment.normalizedText,
             signal,
             { providerId: provider.id, voicePresetId: preset.id },
-            { articleId: this.articleId, segmentId: segment.id, playbackSessionId: sessionId },
+            { articleId, segmentId: segment.id, playbackSessionId: sessionId },
           );
         });
         if (!this.sessions.isCurrent(sessionId) || this.ordinal !== ordinal) return;
@@ -261,11 +295,13 @@ export class PlaybackController {
         });
         this.status = this.isPaused() ? "paused" : "playing";
         this.publish();
-        await updatePlaybackState(this.articleId, {
-          currentOrdinal: ordinal,
-          currentSegmentId: segment.id,
-          status: this.status,
-        });
+        if (this.sessions.isCurrent(sessionId)) {
+          await updatePlaybackState(articleId, {
+            currentOrdinal: ordinal,
+            currentSegmentId: segment.id,
+            status: this.status,
+          });
+        }
         this.updateHighlight(segment, settings);
         void this.prefetch(sessionId, signal, ordinal, settings.prefetchCount);
         return; // ended 事件推进到下一句，避免 ended 前启动两个音频。
@@ -275,7 +311,7 @@ export class PlaybackController {
         this.status = "error";
         this.clearPersisted();
         this.clearHighlight();
-        await updatePlaybackState(this.articleId, {
+        await updatePlaybackState(articleId, {
           currentOrdinal: ordinal,
           status: "error",
         });
@@ -348,6 +384,7 @@ export class PlaybackController {
     this.prefetchKey = `${sessionId}:${currentOrdinal}`;
     const { provider, preset } = await getActiveConfiguration();
     const ids = { providerId: provider.id, voicePresetId: preset.id };
+    const articleId = this.articleId;
     for (
       let index = currentOrdinal + 1;
       index <= Math.min(currentOrdinal + count, this.segments.length - 1);
@@ -358,7 +395,7 @@ export class PlaybackController {
       try {
         await this.scheduler.enqueue(() =>
           synthesizeSegment(segment.normalizedText, signal, ids, {
-            articleId: this.articleId,
+            articleId,
             segmentId: segment.id,
             playbackSessionId: sessionId,
           }),
@@ -381,7 +418,11 @@ export class PlaybackController {
 
     if (request.event === "timeupdate") {
       // 冷启动时持久化的序号可能落后于 Offscreen 实际播放的句子。
-      if (request.ordinal > this.ordinal) this.ordinal = request.ordinal;
+      if (request.ordinal > this.ordinal) {
+        this.ordinal = request.ordinal;
+        this.activeOrdinal = request.ordinal;
+        if (!this.segments[request.ordinal]) this.activeCacheKey = undefined;
+      }
       this.segmentOffsetMs = request.offsetMs ?? 0;
       if (request.ordinal === this.activeOrdinal && this.activeCacheKey) {
         this.recordPlayback(request.ordinal, this.activeCacheKey);
@@ -461,6 +502,7 @@ export class PlaybackController {
     } else if (action === "stop") {
       this.sessions.stop();
       this.status = "stopped";
+      this.sessionId = undefined;
       this.segmentOffsetMs = 0;
       this.clearPersisted();
       this.clearHighlight();
