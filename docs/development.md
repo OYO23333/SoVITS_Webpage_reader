@@ -308,7 +308,7 @@ pnpm compile && pnpm test && pnpm lint && pnpm format:check
 当前基线（2026-12-02）：
 
 - `pnpm compile`：通过
-- `pnpm test`：3 个测试文件、26 项测试通过
+- `pnpm test`：6 个测试文件、35 项测试通过
 - `pnpm lint`：通过
 - `pnpm build`：通过
 - `pnpm format:check`：通过
