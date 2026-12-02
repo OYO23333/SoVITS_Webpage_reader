@@ -347,6 +347,12 @@ export default function App() {
           value={historyLimit}
           onChange={(event) => setHistoryLimit(Number(event.target.value))}
           onBlur={(event) => void changeHistoryLimit(Number(event.target.value))}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void changeHistoryLimit(Number(event.currentTarget.value));
+            }
+          }}
         />
       </label>
       {message && (

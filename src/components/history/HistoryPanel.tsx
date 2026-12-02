@@ -22,6 +22,17 @@ export function HistoryPanel({ refreshKey, onOpenArticle, onOpenSegment }: Props
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
+    const handleStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ): void => {
+      if (areaName === "local" && changes.settings) setRefresh((value) => value + 1);
+    };
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
