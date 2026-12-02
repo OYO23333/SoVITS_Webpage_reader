@@ -1,4 +1,5 @@
 const HIGHLIGHT_NAME = "reader-current";
+const HIGHLIGHT_STYLE_ID = "gpt-sovits-reader-highlight";
 
 interface TextIndex {
   nodes: Text[];
@@ -114,6 +115,12 @@ function applyRange(range: Range): void {
     .Highlight;
 
   if (registry && HighlightCtor) {
+    if (!document.getElementById(HIGHLIGHT_STYLE_ID)) {
+      const style = document.createElement("style");
+      style.id = HIGHLIGHT_STYLE_ID;
+      style.textContent = `::highlight(${HIGHLIGHT_NAME}) { background-color: #fde68a; color: #111827; }`;
+      (document.head ?? document.documentElement).append(style);
+    }
     registry.set(HIGHLIGHT_NAME, new HighlightCtor(range));
     return;
   }
