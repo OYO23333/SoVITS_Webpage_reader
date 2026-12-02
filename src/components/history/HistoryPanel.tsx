@@ -39,7 +39,12 @@ export function HistoryPanel({ refreshKey, onOpenArticle, onOpenSegment }: Props
         const settings = await sendMessage("settings/get", undefined);
         if (cancelled) return;
         setLimit(settings.historyLimit);
-        if (!isHistoryEnabled(settings.historyLimit)) return;
+        if (!isHistoryEnabled(settings.historyLimit)) {
+          setArticles([]);
+          setSegments([]);
+          setError("");
+          return;
+        }
         const [articleItems, segmentItems] = await Promise.all([
           sendMessage("history/articles", { limit: settings.historyLimit }),
           sendMessage("history/segments", { limit: settings.historyLimit }),
