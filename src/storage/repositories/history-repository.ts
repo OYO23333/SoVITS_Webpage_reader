@@ -6,28 +6,41 @@ export async function listArticleHistory(limit: number): Promise<ArticleHistoryI
   const safeLimit = clampHistoryLimit(limit);
   if (!isHistoryEnabled(safeLimit)) return [];
 
-  // 多取一些再过滤：只保存、从未播放的文章不应出现在朗读历史里。
-  const candidates = Math.min(200, Math.max(safeLimit * 4, safeLimit));
-  const articles = await db.articles.orderBy("lastOpenedAt").reverse().limit(candidates).toArray();
-  const states = await db.playbackStates.bulkGet(articles.map((article) => article.id));
+  // 只保存、从未播放的文章不应出现在朗读历史里，因此分页取到够 limit 为止，
+  // 不能先截一个固定条数再过滤，否则更早播放过的文章会消失。
+  const pageSize = 100;
+  const items: ArticleHistoryItem[] = [];
+  let offset = 0;
 
-  return articles
-    .flatMap((article, index) => {
+  while (items.length < safeLimit) {
+    const articles = await db.articles
+      .orderBy("lastOpenedAt")
+      .reverse()
+      .offset(offset)
+      .limit(pageSize)
+      .toArray();
+    if (!articles.length) break;
+
+    const states = await db.playbackStates.bulkGet(articles.map((article) => article.id));
+    articles.forEach((article, index) => {
       const state = states[index];
-      if (!state?.sessionId) return [];
-      return [
-        {
-          articleId: article.id,
-          title: article.title,
-          ...(article.sourceUrl ? { sourceUrl: article.sourceUrl } : {}),
-          currentOrdinal: state.currentOrdinal,
-          totalSegments: article.segmentCount,
-          status: state.status,
-          lastReadAt: state.updatedAt,
-        },
-      ];
-    })
-    .slice(0, safeLimit);
+      if (!state?.sessionId) return;
+      items.push({
+        articleId: article.id,
+        title: article.title,
+        ...(article.sourceUrl ? { sourceUrl: article.sourceUrl } : {}),
+        currentOrdinal: state.currentOrdinal,
+        totalSegments: article.segmentCount,
+        status: state.status,
+        lastReadAt: state.updatedAt,
+      });
+    });
+
+    offset += articles.length;
+    if (articles.length < pageSize) break;
+  }
+
+  return items.slice(0, safeLimit);
 }
 
 export async function listSegmentHistory(limit: number): Promise<SegmentHistoryItem[]> {
