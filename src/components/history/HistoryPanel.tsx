@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { sendMessage } from "@/messaging/client";
 import { STATUS_LABELS } from "@/components/player/PlaybackStatus";
+import { isHistoryEnabled } from "@/core/history/history-policy";
 import { toUserMessage } from "@/utils/error-messages";
 import type { ArticleHistoryItem, SegmentHistoryItem } from "@/types/history";
 
@@ -27,7 +28,7 @@ export function HistoryPanel({ refreshKey, onOpenArticle, onOpenSegment }: Props
         const settings = await sendMessage("settings/get", undefined);
         if (cancelled) return;
         setLimit(settings.historyLimit);
-        if (settings.historyLimit <= 0) return;
+        if (!isHistoryEnabled(settings.historyLimit)) return;
         const [articleItems, segmentItems] = await Promise.all([
           sendMessage("history/articles", { limit: settings.historyLimit }),
           sendMessage("history/segments", { limit: settings.historyLimit }),
@@ -45,7 +46,7 @@ export function HistoryPanel({ refreshKey, onOpenArticle, onOpenSegment }: Props
     };
   }, [refreshKey, refresh]);
 
-  if (limit === undefined || limit <= 0) return null;
+  if (limit === undefined || !isHistoryEnabled(limit)) return null;
 
   async function clearSegments(): Promise<void> {
     try {

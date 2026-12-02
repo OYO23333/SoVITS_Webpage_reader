@@ -1,6 +1,7 @@
 import { db } from "@/storage/db";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
 import type { ProviderConfig, VoicePreset } from "@/types/provider";
+import { clampHistoryLimit } from "@/core/history/history-policy";
 import { getProvider } from "@/providers/registry";
 import { getActiveConfiguration } from "@/storage/repositories/preset-repository";
 import { AppError } from "@/utils/errors";
@@ -55,7 +56,11 @@ export async function getSettings(): Promise<AppSettings> {
 }
 
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-  const settings = { ...(await getSettings()), ...patch };
+  const merged = { ...(await getSettings()), ...patch };
+  const settings: AppSettings = {
+    ...merged,
+    historyLimit: clampHistoryLimit(merged.historyLimit),
+  };
   await chrome.storage.local.set({ settings });
   return settings;
 }

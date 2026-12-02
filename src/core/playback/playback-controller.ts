@@ -11,7 +11,11 @@ import { announcePlayback } from "@/messaging/events";
 import { SerialScheduler } from "@/core/queue/synthesis-scheduler";
 import { SessionRegistry } from "@/core/queue/cancellation";
 import { clearAudioCache } from "@/core/cache/audio-cache";
-import { makeSegmentHistoryId, summarizeHistoryText } from "@/core/history/history-policy";
+import {
+  isHistoryEnabled,
+  makeSegmentHistoryId,
+  summarizeHistoryText,
+} from "@/core/history/history-policy";
 import { recordSegmentHistory } from "@/storage/repositories/history-repository";
 import { toUserMessage } from "@/utils/error-messages";
 import { logger } from "@/utils/logger";
@@ -294,7 +298,7 @@ export class PlaybackController {
     const speedFactor = this.activeSpeedFactor;
     void (async () => {
       const settings = await getSettings();
-      if (settings.historyLimit <= 0) return;
+      if (!isHistoryEnabled(settings.historyLimit)) return;
       await recordSegmentHistory(
         {
           id: makeSegmentHistoryId(articleId, ordinal, cacheKey),
