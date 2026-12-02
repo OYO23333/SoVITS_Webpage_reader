@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { sendMessage } from "@/messaging/client";
+import { toUserMessage } from "@/utils/error-messages";
 
 export function PlayerControls({
   status,
@@ -7,8 +9,13 @@ export function PlayerControls({
   status: string;
   disabled?: boolean;
 }) {
-  const control = (action: "pause" | "resume" | "stop" | "next" | "previous") =>
-    void sendMessage("playback/control", { action });
+  const [error, setError] = useState("");
+  const control = (action: "pause" | "resume" | "stop" | "next" | "previous") => {
+    setError("");
+    void sendMessage("playback/control", { action }).catch((cause) =>
+      setError(toUserMessage(cause)),
+    );
+  };
   return (
     <div className="controls">
       <button disabled={disabled} onClick={() => control("previous")} title="上一句">
@@ -26,6 +33,11 @@ export function PlayerControls({
       <button disabled={disabled} onClick={() => control("next")} title="下一句">
         →
       </button>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
