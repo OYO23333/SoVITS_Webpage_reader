@@ -7,10 +7,20 @@ export default defineConfig({
   srcDir: "src",
   publicDir: "../public",
   outDir: ".output",
+  // 开发版与生产版必须写入不同目录：pnpm build 不应覆盖 Chrome 正在加载的开发版。
+  // 默认模板不含 {{modeSuffix}}，两者都会落到 chrome-mv3。
+  outDirTemplate: "{{browser}}-mv{{manifestVersion}}{{modeSuffix}}",
+  dev: {
+    server: {
+      // 端口写进 background.js 与开发版 CSP，固定后端口被占会直接报错而不是静默漂移。
+      port: 3000,
+    },
+  },
   manifest: {
     name: "GPT-SoVITS Reader",
     description: "提取网页正文，使用本地 GPT-SoVITS 分句朗读。",
-    version: "0.1.0",
+    // 版本号唯一来源是 package.json；WXT 会回退到 pkg.version。
+    // 不要在这里再写死 version，否则发布时会出现 manifest 与 package 漂移。
     default_locale: "zh_CN",
     permissions: ["storage", "activeTab", "scripting", "offscreen", "contextMenus"],
     optional_host_permissions: ["http://*/*", "https://*/*"],

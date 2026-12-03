@@ -13,6 +13,8 @@ export type PlaybackStatus =
 
 export interface PlaybackProgress {
   articleId?: string;
+  articleTitle?: string;
+  currentText?: string;
   sessionId?: string;
   currentOrdinal: number;
   totalSegments: number;

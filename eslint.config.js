@@ -30,4 +30,25 @@ export default tseslint.config(
       "no-irregular-whitespace": "off",
     },
   },
+  {
+    // E2E mock 服务与打包/校验脚本是 Node 脚本，不是扩展运行时代码。
+    files: ["tests/e2e/**/*.mjs", "scripts/**/*.mjs", "tests/e2e/**/*.ts", "playwright.config.ts"],
+    languageOptions: {
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        Buffer: "readonly",
+        setTimeout: "readonly",
+        URL: "readonly",
+        fetch: "readonly",
+      },
+    },
+  },
+  {
+    // Playwright fixture 的 ({}, use) 是官方写法：deps 为空但 use 必须解构。
+    files: ["tests/e2e/**/*.ts"],
+    rules: {
+      "no-empty-pattern": "off",
+    },
+  },
 );

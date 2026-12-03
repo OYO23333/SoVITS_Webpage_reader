@@ -4,6 +4,7 @@ import type { ProviderConfig, VoicePreset } from "@/types/provider";
 import { clampHistoryLimit } from "@/core/history/history-policy";
 import { getProvider } from "@/providers/registry";
 import { getActiveConfiguration } from "@/storage/repositories/preset-repository";
+import { applyHistoryLimit } from "@/storage/repositories/history-repository";
 import { AppError } from "@/utils/errors";
 
 let settingsWriteQueue: Promise<unknown> = Promise.resolve();
@@ -73,6 +74,7 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
       ...merged,
       historyLimit: clampHistoryLimit(merged.historyLimit),
     };
+    await applyHistoryLimit(settings.historyLimit);
     await chrome.storage.local.set({ settings });
     return settings;
   });

@@ -8,6 +8,7 @@ const CONTENT_BLOCKS = "p,h1,h2,h3,h4,li,blockquote,pre,td,th,figcaption";
 export function extractArticle(document: Document): ExtractedArticle {
   const clone = document.cloneNode(true) as Document;
   clone.querySelectorAll(REMOVED_TAGS).forEach((node) => node.remove());
+  clone.querySelectorAll('[data-gpt-sovits-overlay="true"]').forEach((node) => node.remove());
   clone.querySelectorAll("*").forEach((node) => {
     if (
       node instanceof HTMLElement &&

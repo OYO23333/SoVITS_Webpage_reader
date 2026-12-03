@@ -26,6 +26,8 @@ export interface PlaybackState {
   playbackRate: number;
   voicePresetId?: string;
   completed: boolean;
+  /** 文章历史的逻辑隐藏标记；不影响文章与断点续播记录。 */
+  historyHidden?: boolean;
   updatedAt: number;
 }
 
@@ -114,6 +116,7 @@ export class ReaderDatabase extends Dexie {
     this.version(3).stores({
       segmentHistory: "id, playedAt, articleId, [articleId+ordinal]",
     });
+    // historyHidden 不需要索引；复用已有索引，避免无意义的整表升级。
   }
 }
 

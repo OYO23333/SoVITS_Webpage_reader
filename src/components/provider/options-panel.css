@@ -1,0 +1,155 @@
+.reader-options {
+  display: grid;
+  gap: 16px;
+  color: #24313a;
+  font:
+    14px/1.5 system-ui,
+    "Microsoft YaHei",
+    sans-serif;
+}
+.reader-options__intro {
+  padding: 6px 0 4px;
+}
+.reader-options__eyebrow {
+  color: #68855d;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.reader-options h2,
+.reader-options h3,
+.reader-options p {
+  margin: 0;
+}
+.reader-options h2 {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.reader-options__intro p,
+.reader-options__hint,
+.reader-options__storage p {
+  margin-top: 6px;
+  color: #78837f;
+  font-size: 12px;
+}
+.reader-options__group {
+  padding: 16px;
+  border: 1px solid #dfe5dc;
+  border-radius: 14px;
+  background: #f7f9f4;
+}
+.reader-options__group + .reader-options__group {
+  margin-top: 12px;
+}
+.reader-options__group h3,
+.reader-options__storage h3 {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.reader-options label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: #4a5750;
+  font-size: 12px;
+  font-weight: 600;
+}
+.reader-options input,
+.reader-options select,
+.reader-options textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d4ded2;
+  border-radius: 8px;
+  padding: 9px 11px;
+  background: #fff;
+  color: #25322e;
+  font: inherit;
+}
+.reader-options input:focus-visible,
+.reader-options select:focus-visible,
+.reader-options textarea:focus-visible {
+  border-color: #789a62;
+  outline: 2px solid #d9e6cf;
+}
+.reader-options button {
+  border: 1px solid #d4ded2;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  color: #34453b;
+  font: inherit;
+  cursor: pointer;
+}
+.reader-options button:disabled {
+  opacity: 0.55;
+}
+.reader-options button:focus-visible {
+  outline: 2px solid #8bab74;
+  outline-offset: 2px;
+}
+.reader-options__secondary {
+  margin-top: 10px;
+}
+.reader-options__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.reader-options__actions button {
+  flex: 1;
+}
+.reader-options__primary {
+  border-color: #648452 !important;
+  background: #648452 !important;
+  color: #fff !important;
+}
+.reader-options__storage {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #dfe5dc;
+  border-radius: 14px;
+}
+.reader-options__storage label {
+  grid-column: 1 / -1;
+}
+.reader-options__message {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #e9f0e2;
+  overflow-wrap: anywhere;
+}
+.reader-options .advanced {
+  margin-top: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  .reader-options {
+    color: #e1e8de;
+  }
+  .reader-options__group,
+  .reader-options__storage {
+    border-color: #3e4c3e;
+    background: #202a23;
+  }
+  .reader-options label {
+    color: #b8c9b5;
+  }
+  .reader-options input,
+  .reader-options select,
+  .reader-options textarea,
+  .reader-options button {
+    border-color: #4b5d4a;
+    background: #17221b;
+    color: #e5eee2;
+  }
+  .reader-options__intro p,
+  .reader-options__hint,
+  .reader-options__storage p {
+    color: #9cab99;
+  }
+}

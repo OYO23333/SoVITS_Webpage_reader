@@ -6,3 +6,5 @@ dist/
 *.zip
 .env
 .DS_Store
+playwright-report/
+test-results/

@@ -5,3 +5,5 @@ coverage
 dist
 *.zip
 pnpm-lock.yaml
+playwright-report
+test-results

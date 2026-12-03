@@ -18,19 +18,30 @@ export function PlayerControls({
   };
   return (
     <div className="controls">
-      <button disabled={disabled} onClick={() => control("previous")} title="上一句">
+      <button
+        data-testid="player-previous"
+        disabled={disabled}
+        onClick={() => control("previous")}
+        title="上一句"
+      >
         ←
       </button>
       <button
+        data-testid="player-toggle"
         disabled={disabled}
         onClick={() => control(status === "playing" ? "pause" : "resume")}
       >
         {status === "playing" ? "暂停" : "继续"}
       </button>
-      <button disabled={disabled} onClick={() => control("stop")}>
+      <button data-testid="player-stop" disabled={disabled} onClick={() => control("stop")}>
         停止
       </button>
-      <button disabled={disabled} onClick={() => control("next")} title="下一句">
+      <button
+        data-testid="player-next"
+        disabled={disabled}
+        onClick={() => control("next")}
+        title="下一句"
+      >
         →
       </button>
       {error && (

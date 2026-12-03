@@ -1,3 +1,5 @@
+import type { TextQuote } from "@/types/article";
+
 const HIGHLIGHT_NAME = "reader-current";
 const HIGHLIGHT_STYLE_ID = "gpt-sovits-reader-highlight";
 
@@ -28,6 +30,7 @@ function buildIndex(): TextIndex {
       const parent = (node as Text).parentElement;
       if (!parent) return NodeFilter.FILTER_REJECT;
       if (parent.closest("script,style,noscript,textarea,select")) return NodeFilter.FILTER_REJECT;
+      if (parent.closest(`#${READER_OVERLAY_HOST}`)) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -79,23 +82,77 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function findRange(text: string): Range | null {
+interface TextMatch {
+  start: number;
+  length: number;
+}
+
+function collectMatches(index: TextIndex, text: string): TextMatch[] {
+  const matches: TextMatch[] = [];
+  let from = 0;
+  while (matches.length < 200) {
+    const start = index.text.indexOf(text, from);
+    if (start < 0) break;
+    matches.push({ start, length: text.length });
+    from = start + text.length;
+  }
+  if (matches.length > 0) return matches;
+
+  // 页面保留多个空格/换行时使用弹性匹配，全局扫描而非只取第一处。
+  const pattern = new RegExp(text.split(/\s+/).map(escapeRegExp).join("\\s+"), "g");
+  for (const match of index.text.matchAll(pattern)) {
+    matches.push({ start: match.index ?? 0, length: match[0].length });
+    if (matches.length >= 200) break;
+  }
+  return matches;
+}
+
+function chooseMatch(
+  matches: TextMatch[],
+  index: TextIndex,
+  locator?: HighlightLocator,
+): TextMatch {
+  const quote = locator?.textQuote;
+  const compact = (text: string) => text.replace(/\s+/g, "");
+  if (quote) {
+    let bestScore = -1;
+    let best = matches[0];
+    for (const match of matches) {
+      const before = compact(index.text.slice(Math.max(0, match.start - 80), match.start));
+      const after = compact(
+        index.text.slice(match.start + match.length, match.start + match.length + 80),
+      );
+      let score = 0;
+      if (before.endsWith(compact(quote.prefix))) score += 2;
+      if (after.startsWith(compact(quote.suffix))) score += 2;
+      if (score > bestScore) {
+        bestScore = score;
+        best = match;
+      }
+    }
+    if (bestScore > 0 && best) return best;
+  }
+
+  const occurrence = locator?.occurrenceIndex;
+  if (occurrence !== undefined && occurrence >= 0 && occurrence < matches.length) {
+    return matches[occurrence]!;
+  }
+  if (locator?.charRatio !== undefined && matches.length > 1) {
+    const expected = locator.charRatio * index.text.length;
+    return matches.reduce((best, match) =>
+      Math.abs(match.start - expected) < Math.abs(best.start - expected) ? match : best,
+    );
+  }
+  return matches[0]!;
+}
+
+function findRange(text: string, locator?: HighlightLocator): Range | null {
   if (!text) return null;
   const index = getIndex();
   if (!index.nodes.length) return null;
-
-  let start = index.text.indexOf(text);
-  let length = text.length;
-  if (start < 0) {
-    // 提取文本会规范化空白，页面 DOM 可能保留换行或多个空格，按空白弹性匹配。
-    const pattern = new RegExp(text.split(/\s+/).map(escapeRegExp).join("\\s+"));
-    const match = pattern.exec(index.text);
-    if (match) {
-      start = match.index;
-      length = match[0].length;
-    }
-  }
-  if (start < 0) return null;
+  const matches = collectMatches(index, text);
+  if (matches.length === 0) return null;
+  const { start, length } = chooseMatch(matches, index, locator);
 
   const startPosition = locatePosition(index, start);
   const endPosition = locatePosition(index, start + length);
@@ -149,12 +206,13 @@ function clearPrevious(): void {
   clearFallback();
 }
 
-export function highlightText(text: string): boolean {
-  const range = findRange(text);
-  if (!range) return false;
-  applyRange(range);
-  return true;
+export interface HighlightLocator {
+  textQuote?: TextQuote;
+  occurrenceIndex?: number;
+  charRatio?: number;
 }
+
+export const READER_OVERLAY_HOST = "gpt-sovits-reader-overlay";
 
 export function clearHighlight(): void {
   const registry = (globalThis as unknown as { CSS?: { highlights?: HighlightRegistryLike } }).CSS
@@ -163,8 +221,12 @@ export function clearHighlight(): void {
   clearFallback();
 }
 
-export function locateAndHighlight(text: string, scroll = true): boolean {
-  const range = findRange(text);
+export function locateAndHighlight(
+  text: string,
+  scroll = true,
+  locator?: HighlightLocator,
+): boolean {
+  const range = findRange(text, locator);
   if (!range) return false;
   applyRange(range);
   if (scroll) {

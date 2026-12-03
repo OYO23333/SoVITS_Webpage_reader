@@ -10,6 +10,7 @@ interface PlayRequest {
   playbackRate: number;
   volume: number;
   autoPlay: boolean;
+  offsetMs?: number;
 }
 
 export class AudioPlayer {
@@ -24,6 +25,7 @@ export class AudioPlayer {
   private testAudio: HTMLAudioElement | undefined;
   private testObjectUrl: string | undefined;
   private testCacheKey: string | undefined;
+  private testPlaySequence = 0;
 
   constructor() {
     this.audio.preload = "auto";
@@ -36,34 +38,45 @@ export class AudioPlayer {
       void this.emit("timeupdate");
     });
     chrome.runtime.onMessage.addListener(
-      (message: { protocolVersion?: number; type?: string; payload?: unknown }) => {
+      (
+        message: { protocolVersion?: number; type?: string; payload?: unknown },
+        _sender,
+        sendResponse,
+      ) => {
         if (message.protocolVersion !== 1) return;
         if (message.type === "offscreen/play") {
           const request = message.payload as PlayRequest;
-          void this.play(request).catch((error) => {
-            // 只上报仍对应当前请求的错误；被 stop()/新 play 取代的旧请求静默丢弃。
-            if (this.sessionId === request.sessionId && this.ordinal === request.ordinal) {
-              void this.emit("error", toUserMessage(error));
-            }
-          });
+          void this.play(request).then(
+            () =>
+              sendResponse({
+                applied: true,
+                sessionId: request.sessionId,
+                ordinal: request.ordinal,
+              }),
+            (error) => {
+              // 被取代的加载不应答错误，避免把新会话标成失败。
+              if (this.sessionId === request.sessionId && this.ordinal === request.ordinal) {
+                void this.emit("error", toUserMessage(error));
+              }
+              sendResponse({
+                applied: false,
+                sessionId: request.sessionId,
+                ordinal: request.ordinal,
+              });
+            },
+          );
+          return true;
         }
         if (message.type === "offscreen/control") {
           const request = message.payload as {
             action: "pause" | "resume" | "stop";
             playbackRate?: number;
             volume?: number;
+            sessionId?: string;
+            ordinal?: number;
           };
-          if (request.playbackRate !== undefined) this.audio.playbackRate = request.playbackRate;
-          if (request.volume !== undefined) this.audio.volume = request.volume;
-          if (request.action === "pause") {
-            this.autoPlay = false;
-            this.audio.pause();
-          }
-          if (request.action === "resume") {
-            this.autoPlay = true;
-            void this.audio.play().catch((error) => this.emit("error", toUserMessage(error)));
-          }
-          if (request.action === "stop") this.stop();
+          void this.control(request).then(sendResponse, () => sendResponse(this.playbackState()));
+          return true;
         }
         if (message.type === "offscreen/voice-test") {
           const request = message.payload as { cacheKey: string };
@@ -74,6 +87,55 @@ export class AudioPlayer {
         }
       },
     );
+  }
+
+  private playbackState(): {
+    loaded: boolean;
+    sessionId: string;
+    ordinal: number;
+    offsetMs: number;
+  } {
+    return {
+      loaded: Boolean(this.sessionId && this.audio.getAttribute("src")),
+      sessionId: this.sessionId,
+      ordinal: this.ordinal,
+      offsetMs: this.audio.currentTime * 1000,
+    };
+  }
+
+  private async control(request: {
+    action: "pause" | "resume" | "stop";
+    playbackRate?: number;
+    volume?: number;
+    sessionId?: string;
+    ordinal?: number;
+  }): Promise<ReturnType<AudioPlayer["playbackState"]>> {
+    if (request.playbackRate !== undefined) this.audio.playbackRate = request.playbackRate;
+    if (request.volume !== undefined) this.audio.volume = request.volume;
+    if (request.action === "stop") {
+      this.stop();
+      return this.playbackState();
+    }
+    if (request.action === "pause") {
+      this.autoPlay = false;
+      this.audio.pause();
+      return this.playbackState();
+    }
+
+    // 直接恢复只允许作用于后台期望的同一句，避免误播另一会话。
+    if (
+      !this.sessionId ||
+      !this.audio.getAttribute("src") ||
+      (request.sessionId !== undefined && request.sessionId !== this.sessionId) ||
+      (request.ordinal !== undefined && request.ordinal !== this.ordinal)
+    ) {
+      return this.playbackState();
+    }
+    this.autoPlay = true;
+    const sequence = this.loadSequence;
+    await this.audio.play();
+    if (sequence !== this.loadSequence) return this.playbackState();
+    return this.playbackState();
   }
 
   private async play(request: PlayRequest): Promise<void> {
@@ -89,13 +151,19 @@ export class AudioPlayer {
     this.audio.volume = request.volume;
     // 用 cacheKey 向后台读 Blob；JSON 消息不携带 Base64。
     const record = await db.audioCache.get(request.cacheKey);
-    if (sequence !== this.loadSequence) return; // 已被更新的 play/stop 取代，静默丢弃
+    if (sequence !== this.loadSequence) {
+      throw new DOMException("加载已被更新", "AbortError");
+    }
     if (!record) throw new AppError("AUDIO_CACHE_MISS", "待播放音频缓存不存在");
 
     this.objectUrl = URL.createObjectURL(record.blob);
     this.audio.src = this.objectUrl;
+    if (request.offsetMs !== undefined && Number.isFinite(request.offsetMs)) {
+      this.audio.currentTime = Math.max(0, request.offsetMs / 1000);
+    }
     if (this.autoPlay) await this.audio.play();
     else this.audio.pause();
+    if (sequence !== this.loadSequence) throw new DOMException("加载已被更新", "AbortError");
   }
 
   /** HTMLMediaElement 的 error.message 通常为空，按 MediaError.code 给出可操作提示。 */
@@ -139,8 +207,10 @@ export class AudioPlayer {
 
   private async playTest(cacheKey: string): Promise<void> {
     this.stopTest(true);
+    const sequence = ++this.testPlaySequence;
     const record = await db.audioCache.get(cacheKey);
     if (!record) throw new AppError("AUDIO_CACHE_MISS", "试听音频缓存不存在");
+    if (sequence !== this.testPlaySequence) return;
 
     this.testCacheKey = cacheKey;
     this.testObjectUrl = URL.createObjectURL(record.blob);
@@ -148,7 +218,12 @@ export class AudioPlayer {
     this.testAudio = audio;
     audio.addEventListener("ended", () => void this.finishTest(cacheKey));
     audio.addEventListener("error", () => void this.finishTest(cacheKey));
-    await audio.play();
+    try {
+      await audio.play();
+    } catch (error) {
+      if (this.testCacheKey === cacheKey) void this.finishTest(cacheKey);
+      throw error;
+    }
   }
 
   private async finishTest(cacheKey: string): Promise<void> {
@@ -158,6 +233,7 @@ export class AudioPlayer {
   }
 
   private stopTest(cleanup = false): void {
+    this.testPlaySequence++;
     if (this.testAudio) {
       this.testAudio.pause();
       this.testAudio.removeAttribute("src");

@@ -3,20 +3,20 @@ import type { AudioCacheRecord, SynthesizeResult } from "@/types/audio";
 import { sha256 } from "@/core/segmentation/fingerprint";
 
 export async function getCachedAudio(cacheKey: string): Promise<SynthesizeResult | undefined> {
-  const record = await db.audioCache.get(cacheKey);
-  if (!record) return undefined;
-  const now = Date.now();
-  await db.transaction("rw", [db.audioCache, db.audioCacheMeta], async () => {
+  return db.transaction("rw", [db.audioCache, db.audioCacheMeta], async () => {
+    const record = await db.audioCache.get(cacheKey);
+    if (!record) return undefined;
+    const now = Date.now();
     await db.audioCache.update(cacheKey, { lastUsedAt: now, useCount: record.useCount + 1 });
     await db.audioCacheMeta.put({ cacheKey, byteSize: record.byteSize, lastUsedAt: now });
+    return {
+      blob: record.blob,
+      mimeType: record.mimeType,
+      byteSize: record.byteSize,
+      ...(record.durationMs !== undefined ? { durationMs: record.durationMs } : {}),
+      ...(record.sampleRate !== undefined ? { sampleRate: record.sampleRate } : {}),
+    };
   });
-  return {
-    blob: record.blob,
-    mimeType: record.mimeType,
-    byteSize: record.byteSize,
-    ...(record.durationMs !== undefined ? { durationMs: record.durationMs } : {}),
-    ...(record.sampleRate !== undefined ? { sampleRate: record.sampleRate } : {}),
-  };
 }
 
 export async function putCachedAudio(record: AudioCacheRecord): Promise<void> {
@@ -46,6 +46,11 @@ export async function clearAudioCache(): Promise<void> {
 
 export async function getCacheUsage(): Promise<number> {
   return (await db.audioCacheMeta.toArray()).reduce((sum, item) => sum + item.byteSize, 0);
+}
+
+/** 仅供恢复播放判断，不把音频 Blob 读入 Service Worker 内存。 */
+export async function hasCachedAudio(cacheKey: string): Promise<boolean> {
+  return (await db.audioCache.get(cacheKey)) !== undefined;
 }
 
 export { sha256 };

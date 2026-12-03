@@ -24,7 +24,7 @@ export async function listArticleHistory(limit: number): Promise<ArticleHistoryI
     const states = await db.playbackStates.bulkGet(articles.map((article) => article.id));
     articles.forEach((article, index) => {
       const state = states[index];
-      if (!state?.sessionId) return;
+      if (!state?.sessionId || state.historyHidden) return;
       items.push({
         articleId: article.id,
         title: article.title,
@@ -74,13 +74,28 @@ export async function recordSegmentHistory(
 
   await db.transaction("rw", db.segmentHistory, async () => {
     await db.segmentHistory.put(entry);
-    const staleKeys = await db.segmentHistory
-      .orderBy("playedAt")
-      .reverse()
-      .offset(safeLimit)
-      .primaryKeys();
-    if (staleKeys.length) await db.segmentHistory.bulkDelete(staleKeys);
+    await trimSegmentHistory(safeLimit);
   });
+}
+
+/** 调低/关闭历史上限时立即生效；文章仍保留，断点续播不被删除。 */
+export async function applyHistoryLimit(limit: number): Promise<void> {
+  const safeLimit = clampHistoryLimit(limit);
+  await db.transaction("rw", [db.segmentHistory, db.playbackStates], async () => {
+    await trimSegmentHistory(safeLimit);
+    await db.playbackStates.toCollection().modify((state) => {
+      state.historyHidden = safeLimit === 0;
+    });
+  });
+}
+
+async function trimSegmentHistory(limit: number): Promise<void> {
+  const staleKeys = await db.segmentHistory
+    .orderBy("playedAt")
+    .reverse()
+    .offset(limit)
+    .primaryKeys();
+  if (staleKeys.length) await db.segmentHistory.bulkDelete(staleKeys);
 }
 
 export async function clearSegmentHistory(): Promise<void> {

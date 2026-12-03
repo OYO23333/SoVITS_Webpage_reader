@@ -1,7 +1,7 @@
 import { getActiveConfiguration, getConfiguration } from "@/storage/repositories/preset-repository";
 import { markJob, saveJob } from "@/storage/repositories/audio-repository";
 import { getProvider } from "@/providers/registry";
-import { getCachedAudio, getCacheUsage, putCachedAudio } from "@/core/cache/audio-cache";
+import { getCachedAudio, putCachedAudio } from "@/core/cache/audio-cache";
 import { createCacheKey } from "@/core/cache/cache-key";
 import { evictLeastRecentlyUsed } from "@/core/cache/eviction-policy";
 import { withRetry } from "@/core/queue/retry-policy";
@@ -13,23 +13,44 @@ import { logger } from "@/utils/logger";
 const EVICTION_CHECK_INTERVAL_MS = 15_000;
 let lastEvictionCheck = 0;
 
+/** 同一 SW 内按会话保存已合成键，停止/换文章时释放整组，避免 LRU 误删当前会话。 */
+const sessionCacheKeys = new Map<string, Set<string>>();
+
+export function retainSessionCacheKeys(
+  playbackSessionId: string | undefined,
+  cacheKeys: string[],
+): void {
+  if (!playbackSessionId) return;
+  let keys = sessionCacheKeys.get(playbackSessionId);
+  if (!keys) {
+    keys = new Set<string>();
+    sessionCacheKeys.set(playbackSessionId, keys);
+  }
+  for (const key of cacheKeys) keys.add(key);
+}
+
+export function releaseSessionCacheKeys(playbackSessionId: string | undefined): void {
+  if (playbackSessionId) sessionCacheKeys.delete(playbackSessionId);
+}
+
+function evictInBackground(): void {
+  const now = Date.now();
+  if (now - lastEvictionCheck < EVICTION_CHECK_INTERVAL_MS) return;
+  lastEvictionCheck = now;
+  void (async () => {
+    const settings = await getSettings();
+    const protectedKeys = new Set<string>();
+    for (const keys of sessionCacheKeys.values()) {
+      for (const key of keys) protectedKeys.add(key);
+    }
+    await evictLeastRecentlyUsed(settings.cacheLimitBytes, protectedKeys);
+  })().catch((error) => logger.error("音频缓存清理失败", error));
+}
+
 export interface SynthesisContext {
   articleId?: string;
   segmentId?: string;
   playbackSessionId?: string;
-}
-
-async function maybeEvictCache(protectedKey: string): Promise<void> {
-  const now = Date.now();
-  if (now - lastEvictionCheck < EVICTION_CHECK_INTERVAL_MS) return;
-  lastEvictionCheck = now;
-  try {
-    const [settings, usage] = await Promise.all([getSettings(), getCacheUsage()]);
-    if (usage <= settings.cacheLimitBytes) return;
-    await evictLeastRecentlyUsed(settings.cacheLimitBytes, new Set([protectedKey]));
-  } catch (error) {
-    logger.error("音频缓存清理失败", error);
-  }
 }
 
 export async function synthesizeSegment(
@@ -65,6 +86,9 @@ export async function synthesizeSegment(
     const audio = await withRetry(
       () => getProvider(provider.type).synthesize({ provider, preset, text, signal }),
       signal,
+      (attempts) => {
+        if (job) void markJob(job.id, { attempts }).catch(() => undefined);
+      },
     );
     signal.throwIfAborted();
     await putCachedAudio({
@@ -86,7 +110,9 @@ export async function synthesizeSegment(
         latencyMs: Date.now() - startedAt,
       }).catch(() => undefined);
     }
-    void maybeEvictCache(cacheKey);
+    retainSessionCacheKeys(context?.playbackSessionId, [cacheKey]);
+    evictInBackground();
+    return { cacheKey, cached: false };
     return { cacheKey, cached: false };
   } catch (error) {
     if (job) {

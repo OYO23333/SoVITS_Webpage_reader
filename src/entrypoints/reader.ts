@@ -10,6 +10,9 @@ export default defineUnlistedScript(() => {
   // 重复点击“提取当前网页”时会再次注入脚本，避免监听器累积。
   if (scope[READY_FLAG]) return;
   scope[READY_FLAG] = true;
+  void import("../components/reader/overlay").then(({ mountReaderOverlay }) => {
+    mountReaderOverlay();
+  });
 
   chrome.runtime.onMessage.addListener(
     (message: { type?: string; payload?: unknown }, _sender, sendResponse) => {
@@ -50,12 +53,31 @@ export default defineUnlistedScript(() => {
       }
 
       if (message.type === "reader:highlight") {
-        const payload = message.payload as { text?: unknown; scroll?: unknown } | undefined;
+        const payload = message.payload as
+          | {
+              text?: unknown;
+              scroll?: unknown;
+              textQuote?: unknown;
+              occurrenceIndex?: unknown;
+              charRatio?: unknown;
+            }
+          | undefined;
         if (typeof payload?.text !== "string") {
           sendResponse({ ok: false, error: "高亮文本无效" });
           return;
         }
-        sendResponse({ ok: locateAndHighlight(payload.text, payload.scroll !== false) });
+        const locator = {
+          ...(payload.textQuote && typeof payload.textQuote === "object"
+            ? { textQuote: payload.textQuote as import("@/types/article").TextQuote }
+            : {}),
+          ...(typeof payload.occurrenceIndex === "number"
+            ? { occurrenceIndex: payload.occurrenceIndex }
+            : {}),
+          ...(typeof payload.charRatio === "number" ? { charRatio: payload.charRatio } : {}),
+        };
+        sendResponse({
+          ok: locateAndHighlight(payload.text, payload.scroll !== false, locator),
+        });
         return;
       }
 

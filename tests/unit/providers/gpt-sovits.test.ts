@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseAudioResponse } from "@/providers/gpt-sovits/response-parser";
 import {
   mapFabricSpeechRequest,
@@ -303,5 +303,26 @@ describe("GPT-SoVITS Provider", () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+
+  it("重试上报实际请求次数，取消不计入调用", async () => {
+    const { withRetry } = await import("@/core/queue/retry-policy");
+    const calls: number[] = [];
+    await withRetry(
+      () => Promise.resolve("ok"),
+      new AbortController().signal,
+      (count) => calls.push(count),
+    );
+    expect(calls).toEqual([1]);
+
+    const controller = new AbortController();
+    controller.abort();
+    const onAttempt = vi.fn();
+    await expect(
+      withRetry(() => Promise.resolve(), controller.signal, onAttempt),
+    ).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(onAttempt).not.toHaveBeenCalled();
   });
 });

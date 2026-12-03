@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> 文档版本：v2（2026-12-02）
+> 文档版本：v2（2026-12-03，代码审查更新）
 >
 > 本文件为本仓库的 AI 助手工作指引。新会话接手项目时先读此文件，再读 `docs/development.md`（上手/排障手册）与 `docs/` 下的设计文档。
 
@@ -42,11 +42,12 @@ pnpm zip            # 打包分发
 
 ## 开发模式与生产模式
 
-- `pnpm dev` → 默认输出 `.output/chrome-mv3-dev`，终端必须保持运行；WXT 会自动在开发版 CSP 中放行 `http://localhost:3001`，不要手改生产 manifest。
-- `pnpm build` → 输出 `.output/chrome-mv3`，不应包含 `localhost:3001`、`@vite/client`、`virtual:wxt-*`。
+- `pnpm dev` → 输出 `.output/chrome-mv3-dev`，终端必须保持运行；WXT 会自动在开发版 CSP 中放行 `http://localhost:3000`，不要手改生产 manifest。目录分离靠 `wxt.config.ts` 的 `outDirTemplate: "{{browser}}-mv{{manifestVersion}}{{modeSuffix}}"`；WXT 默认模板不含 `modeSuffix`，不配这个开关开发版会写进 `chrome-mv3`。
+- `pnpm build` → 输出 `.output/chrome-mv3`，不应包含 `localhost:3000`、`@vite/client`、`virtual:wxt-*`，也不应有 `host_permissions` 或开发版 CSP。
+- 默认开发端口固定 3000（`dev.server.port`）。它会被编译进 `background.js` 的 `ws://localhost:3000` 和开发版 CSP，所以端口不能“自动漂移”：被占用时 `pnpm dev` 直接失败。换端口用 `pnpm dev -p 3005` 后必须重新加载扩展。
 - Chrome 中移除旧扩展、关闭旧扩展页面后再重新加载对应目录。`chrome://extensions` 的错误面板会保留历史错误，必要时「清除全部」。
-- 若出现 `script-src 'self'` 拦截 3001，先确认 Chrome 加载的是哪个目录、开发服务器是否在跑，不要把开发版脚本塞进生产包。
-- 开发前检查 `NODE_ENV`；若为 `production`，先 `unset NODE_ENV` 再 `pnpm dev`，避免产物目录混用。
+- 若出现 `script-src 'self'` 拦截 `localhost:3000`，先确认 Chrome 加载的是哪个目录、开发服务器是否在跑，不要把开发版脚本塞进生产包。
+- 开发前检查 `NODE_ENV`；WXT 用 `NODE_ENV ??= command === "serve" ? "development" : "production"`，已有值优先。若为 `production`，先 `unset NODE_ENV` 再 `pnpm dev`，否则 `pnpm dev` 会按生产 mode 构建进 `.output/chrome-mv3`。
 
 ## 本机已验证配置（2026-12-02）
 
@@ -88,14 +89,14 @@ docs/                         # development（上手/排障）/ architecture / m
 ## 架构红线（改动前必读）
 
 1. **消息路由按上下文划分**：`offscreen/play`、`offscreen/control`、`offscreen/voice-test` 只能由 Offscreen 监听，background 不得注册同名 handler，否则会抢走消息导致"显示播放中但无声"。`registerMessageHandler` 接受 `Partial<HandlerMap>`，只注册本上下文负责的 type。
-2. **SW 不是常驻播放器**：会话靠 `chrome.storage.session` 的 `reader:activePlayback` 恢复，`SessionRegistry.adopt()` 接管 Offscreen 里仍在播放的会话。`timeupdate` 用序号纠正持久化落后，`ended` 只在序号一致时推进。
+2. **SW 不是常驻播放器**：会话靠 `chrome.storage.session` 的 `reader:activePlayback` 恢复，`SessionRegistry.adopt()` 接管 Offscreen 里仍在播放的会话。`timeupdate` 可纠正落后的持久化序号；过期序号丢弃，当前 `ended` 推进下一句。已有冷启动与并发单测，但 `paused` 冷恢复与停止期间启动仍存在已复现问题。
 3. **Offscreen 里有两个 Audio**：文章播放器 + 独立试听播放器（`playback-service.ts`）。试听不打断文章；试听缓存以 `voice-test:` 前缀写入，播完即删。
 4. **过期请求丢弃而不是报错**：`AudioPlayer.play()` 用 `loadSequence` 序号使在途加载失效，被取代的 play 静默 return，不得用新会话的 sessionId/ordinal 上报 error。
 5. **缓存键包含音色指纹**（provider/apiProfile/preset revision/角色 id 与名称/权重/参考音频/推理参数），不允许只按 `textHash` 查 `audioCache`。
    Fabric Profile 的参考音频与参考文本由 Fabric 按角色管理，扩展只保存 `voiceId`/`voiceName`。
 6. **缓存统计走 `audioCacheMeta` 轻量表**（schema v2），不要把 `audioCache.toArray()` 全量 Blob 读进内存。LRU 在合成写入后异步触发，保护当前 cacheKey。
 7. **分段保留原文偏移**：`splitText` 返回 `charStart/charEnd`，短句合并取原文切片，不插入空格。`createSegments` 哈希并发上限 8。
-8. **高亮用 CSS Custom Highlight API**（`content/highlighter.ts`），不支持时回退 outline；文本索引带 MutationObserver 失效缓存，不要每句全页扫两遍。注意：当前缺少 `::highlight(reader-current)` 样式，现代 Chrome 上高亮不可见，已列入待修问题。
+8. **高亮用 CSS Custom Highlight API**（`content/highlighter.ts`），动态注入 `::highlight(reader-current)` 样式，不支持时回退 outline；文本索引带 MutationObserver 失效缓存，不要每句全页扫两遍。当前仅按文本查找首个匹配，重复句定位仍待修复。
 9. **正文提取在 `document.cloneNode(true)` 副本上运行**，不改原页面；内容脚本有 `__gptSovitsReaderReady__` 注入守卫，避免监听器累积。
 
 ## 代码规范
@@ -111,13 +112,13 @@ docs/                         # development（上手/排障）/ architecture / m
 1. 从 `main` 切功能分支，不要把实验性改动直接堆在 `main`
 2. 开发 + 单元测试 + 本地实测：开发模式加载 `.output/chrome-mv3-dev`，生产验收加载 `.output/chrome-mv3`
 3. 提交 PR，审查通过后合并
-4. CI 必须全绿：`compile / test / lint / format:check / build`。当前基线（2026-12-02）这五项均已通过。
+4. CI 必须全绿：`compile / test / lint / format:check / build`。2026-12-03 审查时 compile / lint / format:check / build 通过；测试在加入 2 项回归后有 41 项通过、2 项失败，不能称当前全绿。
 
 ## 安全与隐私
 
 - `baseUrl` 只允许 http/https，拒绝内嵌账号密码；TTS 主机权限按需 `chrome.permissions.request`
 - 所有 fetch 必须可中止、有超时，**且超时/取消要覆盖响应体读取**：`apiFetch` 把 fetch 与 consume 回调都放进 `consumeWithAbort()` 的 `Promise.race`，即使底层流不响应 AbortSignal，超时也能结束调用；`readTextLimited` 的 `reader.cancel()` 不 await
-- 错误响应只读前 300 字节；音频响应上限 64 MB
+- 错误体最多读取 16 KiB 以解析结构化 `code`；展示给用户的错误摘要截断为前 300 字节；音频响应上限 64 MB
 - 用户可见错误统一走 `src/utils/error-messages.ts` 的 `toUserMessage()`（后台响应、播放状态、设置页、Popup）；技术摘要只进日志与 `synthesisJobs.errorMessage`。新增错误码时同步补 `toUserMessage` 分支
 - 不申请永久 `<all_urls>`；TTS 请求只从扩展后台发出，不从内容脚本发出
 - 日志只记录时间、耗时、状态码与截断错误摘要，不记录完整正文、参考文本、token
@@ -146,4 +147,4 @@ docs/                         # development（上手/排障）/ architecture / m
 - E2E / Playwright 未接入；Offscreen、权限、冷启动恢复需在目标 Chrome 实测
 - 多 Provider 类型当前只有 `gpt-sovits`
 - 原 Side Panel 及其正文编辑/历史面板已移除，后续重新开发阅读 UI；现有 Popup 仅提供播控与设置入口
-- 已确认但未修复：高亮缺少 `::highlight(reader-current)` 样式；播放控制器存在冷启动/并发竞态；长错误体可能丢失错误码。完整清单与行号见 `docs/development.md` 的「已知问题」
+- 2026-12-03 审查确认：停止期间旧启动仍可能发送播放、冷启动 `paused` 恢复后不能继续、重复句高亮定位首处、修改服务地址后保留旧角色、历史上限未立即裁剪、LRU 存在并发淘汰竞态。完整清单与验证证据见 `docs/development.md` 的「已知问题」

@@ -1,7 +1,7 @@
 # 核心架构
 
 - Service Worker：文章与设置持久化、TTS 请求、单通道合成队列、会话与取消。
-- Offscreen Document：只播放 `audio_cache` 中的 Blob，并上报 ended/timeupdate/error。
+- Offscreen Document：只播放 IndexedDB `audioCache` 表中的 Blob，并上报 ended/timeupdate/error。
 - UI：现有 Popup 提供快速播控，Options 管理服务配置；原 Side Panel 已移除，阅读界面待重新开发。
 - Content Script：按需注入，优先选择文本，其次使用 Readability 提取。
 - Provider：主 Profile 是 `gpt-sovits-fabric-v1`（Fabric OpenAI 兼容接口，本机实测）；`gpt-sovits-api-v2`（`POST /tts`）保留给非 Fabric 部署，未验证。

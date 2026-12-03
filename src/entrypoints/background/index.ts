@@ -26,6 +26,22 @@ export default defineBackground(() => {
   registerMessageHandler({
     "article/create": (input) => createArticle(input),
     "article/list": () => listArticles(),
+    "workbench/open": async ({ articleId, tabId }) => {
+      const params = new URLSearchParams();
+      if (articleId) params.set("articleId", articleId);
+      if (tabId !== undefined) params.set("tabId", String(tabId));
+      const query = params.toString();
+      const url = chrome.runtime.getURL(`workbench.html${query ? `?${query}` : ""}`);
+      const existing = await chrome.tabs.query({
+        url: `${chrome.runtime.getURL("workbench.html")}*`,
+      });
+      const own = existing[0];
+      if (own?.id !== undefined) {
+        await chrome.tabs.update(own.id, { active: true, url });
+      } else {
+        await chrome.tabs.create({ url });
+      }
+    },
     "article/last": async () => {
       const result = await chrome.storage.local.get("lastPlayback");
       const articleId = (result.lastPlayback as { articleId?: string } | undefined)?.articleId;

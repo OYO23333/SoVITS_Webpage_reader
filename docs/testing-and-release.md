@@ -1,0 +1,178 @@
+# 测试与发布
+
+> 本文是自动化测试环境与打包发布的操作手册。
+> 架构与业务逻辑见 `docs/architecture.md`，日常上手排障见 `docs/development.md`。
+
+## 测试分层
+
+| 层级   | 工具        | 运行位置           | 覆盖目标                                          | 命令                 |
+| ------ | ----------- | ------------------ | ------------------------------------------------- | -------------------- |
+| 单元   | Vitest      | Node（node/jsdom） | 纯逻辑：分句、Provider、缓存、播放状态机          | `pnpm test`          |
+| 覆盖率 | Vitest + v8 | Node               | `src/core`、`src/providers`、`src/storage`        | `pnpm test:coverage` |
+| E2E    | Playwright  | Chromium（带扩展） | 真实扩展页面、消息路由、Offscreen 播放、SW 冷启动 | `pnpm test:e2e`      |
+
+**边界**：E2E 用本机 mock TTS 服务，**不依赖真实 GPT-SoVITS Fabric**。真实 Fabric 的连接测试仍按 `docs/development.md` 的人工清单验收。
+
+## 快速开始
+
+```bash
+pnpm install
+pnpm exec playwright install chromium   # 首次安装浏览器
+pnpm test:e2e                            # 自动 build + prepare + 跑全部 E2E
+```
+
+常用变体：
+
+```bash
+pnpm test:e2e tests/e2e/workbench.spec.ts   # 只跑某个文件
+pnpm test:e2e -- --headed                   # 看真实窗口（默认就是 headed）
+pnpm test:e2e:ui                            # Playwright UI 模式
+pnpm test:coverage                          # 单测 + 覆盖率
+pnpm release:package                        # 打包 + 校验发布物
+```
+
+## Mock TTS 服务
+
+`tests/e2e/mock-tts-server.mjs` 是一个 OpenAI 兼容的最小实现：
+
+- `GET /v1/audio/voices` → `{"voices":[{"id":"e2e-voice","name":"E2E Voice"}]}`
+- `POST /v1/audio/speech` → 合法 16-bit PCM WAV（16 kHz、单声道、1.2 秒正弦波）
+- `GET /__state` → 请求计数与最近一次请求体（仅测试诊断用）
+
+端口默认 **19881**，避开真实 Fabric 的 9881。`webServer` 在 `playwright.config.ts` 中启动，端口被占用会直接失败而不是漂移。
+
+## E2E 扩展副本
+
+`tests/e2e/prepare-extension.mjs` 把 `.output/chrome-mv3` 复制成 `.output/chrome-mv3-e2e`，**只改副本的 manifest**，补两条 `host_permissions`：
+
+- `http://127.0.0.1:19881/*`：mock TTS
+- `http://127.0.0.1/*`：提取测试页
+
+生产包不受影响，发布物仍然没有常驻 TTS 主机权限。副本在每次 `pnpm test:e2e` 时自动重建。
+
+## 已覆盖的 E2E 场景
+
+| 场景                           | 文件                 | 断言要点                                    |
+| ------------------------------ | -------------------- | ------------------------------------------- |
+| 工作台打开、Popup/Options 入口 | `workbench.spec.ts`  | 页面标题、按钮可见、禁用态                  |
+| 手动正文保存与分句             | `workbench.spec.ts`  | 分句列表渲染、标题回显、内容完整            |
+| mock 合成进入 playing          | `workbench.spec.ts`  | 状态转换、mock 请求体、缓存写入             |
+| 暂停/继续/停止                 | `playback.spec.ts`   | 状态机转换、停止后不回弹                    |
+| 下一句推进                     | `playback.spec.ts`   | `currentOrdinal` 推进                       |
+| 缓存命中不重复合成             | `playback.spec.ts`   | speech 请求数在第二轮不增长                 |
+| 服务不可达进入 error           | `playback.spec.ts`   | 错误状态与可见提示                          |
+| 设置页配置回显                 | `options.spec.ts`    | 地址、预设名从 Dexie 读出                   |
+| 修改地址清空角色               | `options.spec.ts`    | `changeBaseUrl` 的失效逻辑                  |
+| 清空缓存                       | `options.spec.ts`    | 用量归零、状态提示                          |
+| 历史上限写回                   | `options.spec.ts`    | `chrome.storage.local` 回读                 |
+| SW 休眠后恢复暂停会话          | `cold-start.spec.ts` | `chrome.storage.session` 恢复同一 articleId |
+| 真实页面正文提取               | `extract.spec.ts`    | Readability 输出包含各段落                  |
+| 选区优先于全文                 | `extract.spec.ts`    | `sourceType: "selection"`、文本范围正确     |
+
+## 覆盖的边界
+
+**能做**：
+
+- 扩展页面（workbench/popup/options）的独立加载与交互
+- 真实 Chromium 中的消息路由、Offscreen 音频、IndexedDB 读写
+- SW 休眠后的会话恢复
+- 真实网页的正文提取与选区提取
+
+**不能自动做**（保留人工验收）：
+
+- Chrome 原生权限弹窗的允许/拒绝（不在页面 DOM 内）
+- 点击工具栏 action 图标打开 Popup 的窗口生命周期
+- 真实 GPT-SoVITS Fabric 的音色质量与长文本性能
+- Windows Chrome 与 CI Chromium 的最终一致性
+
+## 打包与发布
+
+### 本地打包
+
+```bash
+pnpm release:package
+```
+
+产物：
+
+```
+.output/gpt-sovits-reader-0.1.0-chrome.zip
+.output/SHA256SUMS
+```
+
+`verify-package.mjs` 会检查：版本一致、无开发标记、无 `host_permissions`、manifest 引用文件齐全、无 source map。
+
+### CI 流水线
+
+`.github/workflows/ci.yml` 的任务图：
+
+```
+check ──> build ──┬─> e2e
+                  └─> package ──> release（仅 v* tag）
+```
+
+- **check**：compile、单测+覆盖率、lint、format
+- **build**：生产构建 + manifest 断言，产物上传
+- **e2e**：下载构建产物、安装 Chromium、xvfb 下跑 E2E，失败保留 trace/screenshot
+- **package**：`release:package`，生成 ZIP + SHA256SUMS
+- **release**：tag 校验后上传 ZIP 到 GitHub Release
+
+### 发布流程
+
+```bash
+# 1. 更新版本号（package.json 是唯一来源）
+npm version patch   # 或 minor / major
+
+# 2. 本地全量验证
+pnpm compile && pnpm test:coverage && pnpm lint && pnpm format:check && pnpm test:e2e
+
+# 3. 打包并校验
+pnpm release:package
+
+# 4. 打 tag 推送，触发 release job
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `SHA256SUMS`。
+
+### 版本管理
+
+`package.json.version` 是唯一来源。`wxt.config.ts` 的 `manifest.version` 已删除，WXT 自动回退到 `package.json`。不要在 `wxt.config.ts` 里再写死版本号。
+
+### 图标缺口
+
+当前 manifest 没有 `icons` 字段，Chrome 使用默认拼图图标。**上架 Chrome Web Store 前必须补**：
+
+- `public/icons/icon-16.png`、`icon-48.png`、`icon-128.png`
+- manifest 的 `icons` 与 `action.default_icon`
+- 商店用 128×128 PNG
+
+补齐后 `verify-package.mjs` 会自动检查图标文件是否在 ZIP 内。
+
+## 已知问题与排障
+
+| 现象                                | 原因                         | 处理                                  |
+| ----------------------------------- | ---------------------------- | ------------------------------------- |
+| E2E 超时，最后状态 completed        | WAV 太短（1.2 秒），整篇读完 | 改测暂停会话，或加长 WAV              |
+| cpSync 静默退出（exit 127）         | 本机安全软件拦截目录复制     | 用 prepare 脚本的逐文件复制           |
+| mock TTS 端口被占用                 | 19881 被其它进程占用         | 设 `E2E_MOCK_PORT=19882` 再跑         |
+| Windows 文件锁导致 profile 删除失败 | Chrome 进程残留              | 临时目录由系统清理，不影响下次运行    |
+| CI 的 `xvfb-run` 找不到             | 未安装 xvfb                  | `playwright install --with-deps` 已含 |
+
+## 覆盖率基线
+
+当前（2026-12-05）：
+
+- 单元测试：51 项通过
+- E2E：14 项通过
+- 覆盖率（core/providers/storage）：62.11% 语句、64.46% 分支、66.37% 函数
+
+覆盖率门槛设在 60/55/60（lines/branches/functions），在新增测试后逐步提高。不追求 100%，优先保证核心状态机、Provider 解析、缓存键计算的覆盖。
+
+## 后续工作
+
+- 补消息协议的集成测试（`tests/integration/`）：offscreen 专属路由、错误信封
+- 真实 Fabric 的完整链路人工验收清单
+- Windows Chrome 与 CI Chromium 的行为差异记录
+- Chrome Web Store 发布材料（图标、截图、权限说明）

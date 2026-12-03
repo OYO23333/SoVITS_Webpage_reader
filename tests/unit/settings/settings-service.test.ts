@@ -12,6 +12,9 @@ vi.mock("@/storage/repositories/preset-repository", () => ({
   getActiveConfiguration: vi.fn(),
 }));
 vi.mock("@/providers/registry", () => ({ getProvider: vi.fn() }));
+vi.mock("@/storage/repositories/history-repository", () => ({
+  applyHistoryLimit: vi.fn(() => Promise.resolve()),
+}));
 
 import { saveConfiguration, updateSettings } from "@/services/settings-service";
 

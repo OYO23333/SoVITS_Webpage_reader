@@ -5,6 +5,18 @@ const articles = new Map<string, Article>();
 const segments = new Map<string, ArticleSegment[]>();
 const runtimeMessages: Array<{ type?: string; payload?: { cacheKey?: string } }> = [];
 let offscreenReady: Promise<void> = Promise.resolve();
+let settingsReady: Promise<{
+  playbackRate: number;
+  volume: number;
+  prefetchCount: number;
+  autoScroll: boolean;
+  autoPlay: boolean;
+  highlightEnabled: boolean;
+  cacheLimitBytes: number;
+  historyLimit: number;
+  theme: string;
+}>;
+let getSettings: () => typeof settingsReady;
 
 vi.mock("@/storage/repositories/article-repository", () => ({
   getArticle: (articleId: string) => Promise.resolve(articles.get(articleId)),
@@ -26,6 +38,7 @@ vi.mock("@/storage/repositories/history-repository", () => ({
   recordSegmentHistory: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/synthesis-service", () => ({
+  releaseSessionCacheKeys: () => undefined,
   synthesizeSegment: (
     text: string,
     _signal: AbortSignal,
@@ -37,23 +50,17 @@ vi.mock("@/services/offscreen-service", () => ({
   ensureOffscreen: () => offscreenReady,
 }));
 vi.mock("@/services/settings-service", () => ({
-  getSettings: () =>
-    Promise.resolve({
-      playbackRate: 1,
-      volume: 1,
-      prefetchCount: 0,
-      autoScroll: false,
-      autoPlay: true,
-      highlightEnabled: false,
-      cacheLimitBytes: 100,
-      historyLimit: 20,
-      theme: "system",
-    }),
+  getSettings: () => getSettings(),
 }));
 vi.mock("@/messaging/events", () => ({ announcePlayback: () => undefined }));
+vi.mock("@/core/cache/audio-cache", () => ({
+  clearAudioCache: () => Promise.resolve(),
+  hasCachedAudio: vi.fn(() => Promise.resolve(false)),
+}));
 vi.mock("@/utils/logger", () => ({ logger: { error: vi.fn() } }));
 
 import { PlaybackController } from "@/core/playback/playback-controller";
+import { hasCachedAudio } from "@/core/cache/audio-cache";
 import { recordSegmentHistory } from "@/storage/repositories/history-repository";
 
 function fixture(articleId: string): void {
@@ -91,8 +98,21 @@ describe("PlaybackController 冷启动与并发", () => {
     segments.clear();
     runtimeMessages.length = 0;
     offscreenReady = Promise.resolve();
+    settingsReady = Promise.resolve({
+      playbackRate: 1,
+      volume: 1,
+      prefetchCount: 0,
+      autoScroll: false,
+      autoPlay: true,
+      highlightEnabled: false,
+      cacheLimitBytes: 100,
+      historyLimit: 20,
+      theme: "system",
+    });
+    getSettings = () => settingsReady;
     fixture("a");
     fixture("b");
+    vi.mocked(hasCachedAudio).mockResolvedValue(false);
     vi.mocked(recordSegmentHistory).mockClear();
     vi.stubGlobal("chrome", {
       runtime: {
@@ -131,16 +151,13 @@ describe("PlaybackController 冷启动与并发", () => {
     expect(controller.snapshot.status).toBe("playing");
   });
 
-  it("并发启动分别使用自己的文章与分段", async () => {
-    let releaseOffscreen: (() => void) | undefined;
-    offscreenReady = new Promise<void>((resolve) => {
-      releaseOffscreen = resolve;
-    });
+  it("连续启动只让最新文章进入播放，不串用旧分段", async () => {
     const controller = new PlaybackController();
-    const first = controller.start("a");
-    const second = controller.start("b");
-    releaseOffscreen?.();
-    await Promise.all([first, second]);
+    await controller.start("a");
+    await vi.waitFor(() => {
+      expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(true);
+    });
+    await controller.start("b");
     await vi.waitFor(() => {
       expect(runtimeMessages.filter((message) => message.type === "offscreen/play")).toHaveLength(
         2,
@@ -225,5 +242,83 @@ describe("PlaybackController 冷启动与并发", () => {
     releaseSet?.();
     await Promise.all([starting, stopping]);
     expect(operations).toEqual(["set:start", "set:end", "set:start", "set:end", "remove"]);
+  });
+
+  it("冷启动恢复 paused 会话后可以重新加载并继续播放", async () => {
+    chrome.storage.session.get = () =>
+      Promise.resolve({
+        "reader:activePlayback": {
+          sessionId: "restored-paused",
+          articleId: "a",
+          currentOrdinal: 0,
+          status: "paused",
+          cacheKey: "a:第一句。",
+        },
+      });
+    const controller = new PlaybackController();
+    await controller.ensureRestored();
+    expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(false);
+    await controller.control("resume");
+    expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(true);
+    expect(controller.snapshot.status).toBe("playing");
+  });
+
+  it("停止后等待中的启动不会重新发送播放", async () => {
+    let releaseSettings: (() => void) | undefined;
+    const settingsStarted = new Promise<void>((resolve) => {
+      const resolved = settingsReady;
+      settingsReady = new Promise<Awaited<typeof settingsReady>>((resolveSettings) => {
+        releaseSettings = () => void resolved.then(resolveSettings);
+      });
+      getSettings = () => {
+        resolve();
+        return settingsReady;
+      };
+    });
+    const controller = new PlaybackController();
+    const starting = controller.start("a");
+    await settingsStarted;
+    await controller.control("stop");
+    releaseSettings?.();
+    await starting;
+    await Promise.resolve();
+    expect(controller.snapshot.status).toBe("stopped");
+    expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(false);
+  });
+
+  it("Offscreen 创建期间停止不会启动旧请求", async () => {
+    let releaseOffscreen: (() => void) | undefined;
+    offscreenReady = new Promise<void>((resolve) => {
+      releaseOffscreen = resolve;
+    });
+    const controller = new PlaybackController();
+    const starting = controller.start("a");
+    await Promise.resolve();
+    await controller.control("stop");
+    releaseOffscreen?.();
+    await starting;
+    await Promise.resolve();
+    expect(controller.snapshot.status).toBe("stopped");
+    expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(false);
+  });
+
+  it("暂停缓存仍在时从原偏移重建播放", async () => {
+    vi.mocked(hasCachedAudio).mockResolvedValue(true);
+    chrome.storage.session.get = () =>
+      Promise.resolve({
+        "reader:activePlayback": {
+          sessionId: "restored-paused",
+          articleId: "a",
+          currentOrdinal: 0,
+          status: "paused",
+          cacheKey: "a:第一句。",
+          segmentOffsetMs: 1250,
+        },
+      });
+    const controller = new PlaybackController();
+    await controller.ensureRestored();
+    await controller.control("resume");
+    const play = runtimeMessages.find((message) => message.type === "offscreen/play");
+    expect(play?.payload).toMatchObject({ offsetMs: 1250, autoPlay: true });
   });
 });

@@ -18,6 +18,10 @@ export type MessageMap = {
     };
   };
   "article/last": { request: undefined; response: import("@/types/article").Article[] };
+  "workbench/open": {
+    request: { articleId?: string; tabId?: number };
+    response: void;
+  };
   "playback/start": {
     request: { articleId: string; startOrdinal?: number; tabId?: number };
     response: PlaybackSnapshot;
@@ -70,12 +74,24 @@ export type MessageMap = {
       playbackRate: number;
       volume: number;
       autoPlay: boolean;
+      offsetMs?: number;
     };
-    response: void;
+    response: { applied: boolean; sessionId: string; ordinal: number };
   };
   "offscreen/control": {
-    request: { action: "pause" | "resume" | "stop"; playbackRate?: number; volume?: number };
-    response: void;
+    request: {
+      action: "pause" | "resume" | "stop";
+      playbackRate?: number;
+      volume?: number;
+      sessionId?: string;
+      ordinal?: number;
+    };
+    response: {
+      loaded: boolean;
+      sessionId: string;
+      ordinal: number;
+      offsetMs: number;
+    };
   };
   "offscreen/voice-test": { request: { cacheKey: string }; response: void };
   "offscreen/event": {
