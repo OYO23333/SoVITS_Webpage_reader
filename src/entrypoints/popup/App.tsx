@@ -13,7 +13,7 @@ export default function App() {
   useEffect(() => {
     void sendMessage("playback/get", undefined)
       .then((state) => setProgress(state))
-      .catch(() => undefined);
+      .catch((cause) => setError(toUserMessage(cause)));
     const listener = (message: { type?: string; payload?: typeof progress }) => {
       if (message.type === "reader:playback-changed" && message.payload)
         setProgress(message.payload);
@@ -22,33 +22,14 @@ export default function App() {
     return () => chrome.runtime.onMessage.removeListener(listener);
   }, [setProgress]);
 
-  function openSidePanel(): void {
-    // 同步调用以保留用户手势；WINDOW_ID_CURRENT 失败时再异步回退到 tabId。
-    try {
-      chrome.sidePanel
-        .open({ windowId: chrome.windows.WINDOW_ID_CURRENT })
-        .catch(() => openSidePanelByTab());
-    } catch {
-      openSidePanelByTab();
-    }
-  }
-
-  function openSidePanelByTab(): void {
-    chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
-      if (tab?.id === undefined) {
-        setError("找不到当前标签页");
-        return;
-      }
-      void chrome.sidePanel
-        .open({ tabId: tab.id })
-        .catch((cause) => setError(toUserMessage(cause)));
-    });
-  }
-
   return (
     <main>
       <h1>阅读器</h1>
-      <button onClick={openSidePanel}>打开阅读侧栏</button>
+      <div className="toolbar">
+        <button type="button" onClick={() => chrome.runtime.openOptionsPage()}>
+          声音设置
+        </button>
+      </div>
       <p>{STATUS_LABELS[progress.status] ?? progress.status}</p>
       <ProgressBar current={progress.currentOrdinal} total={progress.totalSegments} />
       <PlayerControls status={progress.status} disabled={!progress.articleId} />

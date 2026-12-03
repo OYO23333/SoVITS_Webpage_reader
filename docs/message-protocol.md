@@ -2,7 +2,7 @@
 
 所有扩展内部消息包含 `protocolVersion: 1`、`type`、`requestId` 和 `payload`。响应为 `{ ok: true, data }` 或 `{ ok: false, error }`。
 
-Side Panel/Popup → 后台：
+Popup / 后续阅读 UI → 后台：
 
 - `article/create`、`article/list`、`article/get`、`article/last`
 - `playback/start`、`playback/control`、`playback/get`

@@ -13,20 +13,21 @@
 - 明确开发产物 `.output/chrome-mv3-dev` 与生产产物 `.output/chrome-mv3` 的区分，并补充 `localhost:3001` CSP 排障。
 - 修正 LRU 已接入合成写入路径的说明。
 - 增加已知问题清单、排障表与下一阶段优先级。
+- 2026-12-03：移除原侧栏入口、页面和侧栏专用组件；保留提取、合成、播放与历史协议，等待新阅读 UI。
 
 ## 1. 当前状态
 
-| 项目                                      | 状态                               |
-| ----------------------------------------- | ---------------------------------- |
-| GPT-SoVITS Fabric `GET /v1/audio/voices`  | 本机实测通过                       |
-| GPT-SoVITS Fabric `POST /v1/audio/speech` | 本机实测返回 WAV                   |
-| 扩展设置页「读取角色」                    | 本机实测通过，角色 `run_v1` 可选中 |
-| 扩展「连接测试与试听」                    | 2026-12-02 本机实测连接成功        |
-| 网页提取、分句、保存、分句朗读            | 已实现，仍需在更多站点实测         |
-| 高级合成参数（语言/切分/采样/语速）       | 已实现，按 Profile 条件显示        |
-| 文章历史 + 句子音频历史（0–50 条）        | 已实现，schema v3                  |
-| 旧 `gpt-sovits-api-v2`（`POST /tts`）     | 已实现，未在真实部署验证           |
-| Playwright E2E                            | 未接入                             |
+| 项目                                      | 状态                                         |
+| ----------------------------------------- | -------------------------------------------- |
+| GPT-SoVITS Fabric `GET /v1/audio/voices`  | 本机实测通过                                 |
+| GPT-SoVITS Fabric `POST /v1/audio/speech` | 本机实测返回 WAV                             |
+| 扩展设置页「读取角色」                    | 本机实测通过，角色 `run_v1` 可选中           |
+| 扩展「连接测试与试听」                    | 2026-12-02 本机实测连接成功                  |
+| 网页提取、分句、保存、分句朗读            | 核心逻辑已实现；原侧栏已移除，等待新 UI 接入 |
+| 高级合成参数（语言/切分/采样/语速）       | 已实现，按 Profile 条件显示                  |
+| 文章历史 + 句子音频历史（0–50 条）        | 已实现，schema v3                            |
+| 旧 `gpt-sovits-api-v2`（`POST /tts`）     | 已实现，未在真实部署验证                     |
+| Playwright E2E                            | 未接入                                       |
 
 本轮实测配置：
 
@@ -52,7 +53,7 @@
 
 - Node.js >= 20（本机实测 Node 24）
 - pnpm 10
-- Chrome / Chromium（支持 MV3、Offscreen Document、Side Panel）
+- Chrome / Chromium（支持 MV3、Offscreen Document、Popup 与扩展设置页）
 - 本机 GPT-SoVITS Fabric，已启动并开启 OpenAI 兼容接口
 - 默认 Fabric 地址：`http://127.0.0.1:9881/v1`
 
@@ -133,7 +134,7 @@ WebSocket connection to 'ws://localhost:3001/' failed: ERR_CONNECTION_REFUSED
 
 这说明 Chrome 正在加载/保留开发版页面，但开发服务器已经退出，或加载错了目录。处理顺序：
 
-1. 关闭扩展 popup、侧栏、设置页和所有 `chrome-extension://...` 标签页。
+1. 关闭扩展 popup、设置页和所有 `chrome-extension://...` 标签页。
 2. 停止残留的 `pnpm dev`。
 3. 在 `chrome://extensions` 移除旧扩展。
 4. 二选一重新加载：
@@ -192,7 +193,7 @@ pnpm dev
 Content Script（提取正文 / 选区 / 高亮）
   │  chrome.tabs.sendMessage
   ▼
-Side Panel（编辑、保存、开始朗读）
+Popup / 后续阅读 UI（编辑、保存、开始朗读）
   │  chrome.runtime.sendMessage（类型化协议）
   ▼
 Background Service Worker
@@ -207,7 +208,7 @@ Offscreen Document
   └─ 试听播放器 HTMLAudioElement（独立，不打断文章）
   │  offscreen/event（sessionId、ordinal、ended/timeupdate/error）
   ▼
-Background → Side Panel / Popup 的 reader:playback-changed 事件
+Background → Popup / 后续阅读 UI 的 reader:playback-changed 事件
 ```
 
 关键约束：
@@ -225,8 +226,7 @@ src/
 │  ├─ background/index.ts     # 消息路由、合成调度、播放会话、快捷键
 │  ├─ reader.ts               # 按需注入的内容脚本
 │  ├─ content/                # selection / locator / highlighter
-│  ├─ sidepanel/              # 提取、编辑、保存、播控
-│  ├─ popup/                  # 快速播控、打开侧栏
+│  ├─ popup/                  # 快速播控、声音设置入口
 │  ├─ options/                # Fabric / api_v2 配置、角色、缓存
 │  └─ offscreen/              # 两个 Audio：文章 + 试听
 ├─ core/
@@ -248,7 +248,7 @@ src/
 
 ### 7.1 提取与保存
 
-1. Side Panel 调 `chrome.scripting.executeScript` 注入 `reader.js`。
+1. 后续阅读 UI 调用 `chrome.scripting.executeScript` 注入 `reader.js`。
 2. 内容脚本优先取选区，否则在 `document.cloneNode(true)` 副本上跑 Readability，不改原页面。
 3. 清洗后返回标题、正文、来源 URL、作者、语言。
 4. `article/create` 规范化文本、分句、计算 `contentHash`，写入 `articles` 与 `articleSegments`。
@@ -278,7 +278,7 @@ Fabric 请求体：
 
 ### 7.3 播放
 
-1. Side Panel / Popup 发 `playback/start`。
+1. 后续阅读 UI 调用 `playback/start`；Popup 只发送暂停、继续、停止和上下句控制。
 2. Background 创建会话，确保 Offscreen Document 存在。
 3. 按当前句优先、后续句预取调度合成。
 4. 通过 `offscreen/play` 让 Offscreen 加载并播放对应 `cacheKey`。
@@ -305,12 +305,12 @@ pnpm zip            # 打包分发
 pnpm compile && pnpm test && pnpm lint && pnpm format:check
 ```
 
-当前基线（2026-12-02）：
+当前基线（2026-12-03）：
 
 - `pnpm compile`：通过
-- `pnpm test`：6 个测试文件、35 项测试通过
+- `pnpm test`：8 个测试文件、41 项测试通过
 - `pnpm lint`：通过
-- `pnpm build`：通过
+- `pnpm build`：通过；产物不含 `sidepanel.html`、`side_panel` 或 `sidePanel`
 - `pnpm format:check`：通过
 
 ## 9. 排障
@@ -336,36 +336,31 @@ pnpm compile && pnpm test && pnpm lint && pnpm format:check
 1. **当前句高亮不可见**
    `src/entrypoints/content/highlighter.ts:116` 走 `CSS.highlights` 分支，但仓库没有 `::highlight(reader-current)` 样式，且 `reader.js` 不注入样式；现代 Chrome 不会走 outline 回退。
 
-2. **Side Panel 可能沿用旧文章进度**
-   `src/entrypoints/sidepanel/App.tsx:132` 在保存新文章后仍使用上一篇文章的 `progress.currentOrdinal`，可能从旧位置启动；文章读完后按钮显示“开始朗读”，点击会从末句重启而不是从头。
-
-3. **播放控制器的冷启动/并发竞态**
+2. **播放控制器的冷启动/并发竞态**
    `src/core/playback/playback-controller.ts` 中 `ended` 序号落后处理、`storage.session` 写入未串行、并发 `start` 混合会话等问题仍需修复；冷启动恢复 `loading` 会话后不会重新 `run`。
 
-4. **长错误体丢失结构化错误码**
+3. **长错误体丢失结构化错误码**
    `src/providers/gpt-sovits/api-client.ts:144` 先把错误体截断到 300 字节再解析，较长的 OpenAI 错误 JSON 可能丢失 `code`，退化为 `HTTP_<status>`。
 
-5. **试听缓存不是事务写入**
+4. **试听缓存不是事务写入**
    `src/services/voice-test-service.ts:10` 分别写 `audioCache` 与 `audioCacheMeta`，中途失败可能留下孤儿记录。
 
-6. **播控按钮可能产生未处理 Promise rejection**
-   `src/components/player/PlayerControls.tsx:10` 对 `sendMessage` 只有 `void`，没有 `catch`。
-
-7. **旧配置自动迁移可能误判**
+5. **旧配置自动迁移可能误判**
    `src/entrypoints/options/App.tsx:54` 只要 Profile 是 api_v2、URL 是 9880 且没有 voiceId，就预填为 Fabric，真实 api_v2 配置也可能被误判。
 
-8. **E2E 未接入**
+6. **E2E 未接入**
    Offscreen、权限请求、冷启动恢复、真实网页提取仍依赖手工测试。
 
 ## 11. 下一阶段
 
 优先级建议：
 
-1. 修复高亮样式与 Side Panel 进度串文章问题。
+1. 修复高亮样式，并重新开发阅读 UI。
 2. 修复播放控制器竞态，补冷启动恢复测试。
-3. 接入 Playwright E2E：加载扩展、打开测试页、提取、合成、播放。
-4. 增加站点规则与虚拟列表定位。
-5. 视需要实现自动权重切换、上传参考音频、PDF/EPUB、右键菜单。
+3. 新 UI 接入现有的网页提取、文章保存、历史记录与播放协议。
+4. 接入 Playwright E2E：加载扩展、打开测试页、提取、合成、播放。
+5. 增加站点规则与虚拟列表定位。
+6. 视需要实现自动权重切换、上传参考音频、PDF/EPUB、右键菜单。
 
 ## 12. 文档维护
 

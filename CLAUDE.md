@@ -69,8 +69,7 @@ src/
 │  ├─ background/index.ts     # Service Worker：消息路由、调度、快捷键
 │  ├─ reader.ts               # 按需注入的内容脚本（reader.js），提取 + 高亮
 │  ├─ content/                # selection / locator / highlighter（被 reader.ts 引用）
-│  ├─ sidepanel/              # 阅读、编辑、队列、播控
-│  ├─ popup/                  # 快速播控 + 打开侧栏
+│  ├─ popup/                  # 现有快速播控 + 声音设置入口
 │  ├─ options/                # 服务地址、声音预设、缓存管理
 │  └─ offscreen/              # 音频播放（普通 HTML 入口，不用 defineUnlistedScript）
 ├─ core/                      # 纯逻辑，不依赖 React 和 Chrome API，便于单测
@@ -119,7 +118,7 @@ docs/                         # development（上手/排障）/ architecture / m
 - `baseUrl` 只允许 http/https，拒绝内嵌账号密码；TTS 主机权限按需 `chrome.permissions.request`
 - 所有 fetch 必须可中止、有超时，**且超时/取消要覆盖响应体读取**：`apiFetch` 把 fetch 与 consume 回调都放进 `consumeWithAbort()` 的 `Promise.race`，即使底层流不响应 AbortSignal，超时也能结束调用；`readTextLimited` 的 `reader.cancel()` 不 await
 - 错误响应只读前 300 字节；音频响应上限 64 MB
-- 用户可见错误统一走 `src/utils/error-messages.ts` 的 `toUserMessage()`（后台响应、播放状态、设置页、侧栏、Popup）；技术摘要只进日志与 `synthesisJobs.errorMessage`。新增错误码时同步补 `toUserMessage` 分支
+- 用户可见错误统一走 `src/utils/error-messages.ts` 的 `toUserMessage()`（后台响应、播放状态、设置页、Popup）；技术摘要只进日志与 `synthesisJobs.errorMessage`。新增错误码时同步补 `toUserMessage` 分支
 - 不申请永久 `<all_urls>`；TTS 请求只从扩展后台发出，不从内容脚本发出
 - 日志只记录时间、耗时、状态码与截断错误摘要，不记录完整正文、参考文本、token
 - 试听与文章音频隔离，避免互相覆盖状态
@@ -146,4 +145,5 @@ docs/                         # development（上手/排障）/ architecture / m
 - 自动权重切换、上传参考音频、站点规则、PDF/EPUB、右键菜单（`contextMenus` 权限已声明但菜单未注册）未实现
 - E2E / Playwright 未接入；Offscreen、权限、冷启动恢复需在目标 Chrome 实测
 - 多 Provider 类型当前只有 `gpt-sovits`
-- 已确认但未修复：高亮缺少 `::highlight(reader-current)` 样式；Side Panel 新文章沿用旧进度序号；播放控制器存在冷启动/并发竞态；长错误体可能丢失错误码。完整清单与行号见 `docs/development.md` 的「已知问题」
+- 原 Side Panel 及其正文编辑/历史面板已移除，后续重新开发阅读 UI；现有 Popup 仅提供播控与设置入口
+- 已确认但未修复：高亮缺少 `::highlight(reader-current)` 样式；播放控制器存在冷启动/并发竞态；长错误体可能丢失错误码。完整清单与行号见 `docs/development.md` 的「已知问题」
