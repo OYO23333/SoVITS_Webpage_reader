@@ -1,20 +1,49 @@
-let creating: Promise<void> | null = null;
+import { raceWithAbort } from "@/services/playback-gateway";
 
-export async function ensureOffscreen(): Promise<void> {
-  if (await chrome.offscreen.hasDocument()) return;
+let creating: Promise<void> | null = null;
+let creatingController: AbortController | undefined;
+let creatingWaiters = 0;
+
+/** 所有调用方等待同一个创建事务；最后一个等待方停止时才中止创建。 */
+async function createOffscreen(signal?: AbortSignal): Promise<void> {
+  if (await raceWithAbort(chrome.offscreen.hasDocument(), signal)) return;
+  if (await raceWithAbort(chrome.offscreen.hasDocument(), signal)) return;
+  await raceWithAbort(
+    chrome.offscreen.createDocument({
+      url: "offscreen.html",
+      reasons: [chrome.offscreen.Reason.AUDIO_PLAYBACK],
+      justification: "在后台播放 GPT-SoVITS 合成的分句音频",
+    }),
+    signal,
+  );
+}
+
+export async function ensureOffscreen(signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  if (await raceWithAbort(chrome.offscreen.hasDocument(), signal)) return;
   if (!creating) {
-    creating = (async () => {
-      if (await chrome.offscreen.hasDocument()) return;
-      await chrome.offscreen.createDocument({
-        url: "offscreen.html",
-        reasons: [chrome.offscreen.Reason.AUDIO_PLAYBACK],
-        justification: "在后台播放 GPT-SoVITS 合成的分句音频",
-      });
-    })();
+    creatingController = new AbortController();
+    creating = createOffscreen(creatingController.signal);
   }
+  const pending = creating;
+  creatingWaiters++;
+  const release = () => {
+    creatingWaiters = Math.max(0, creatingWaiters - 1);
+    if (creatingWaiters === 0 && creating === pending) creatingController?.abort();
+  };
+  signal?.addEventListener("abort", release, { once: true });
   try {
-    await creating;
+    await raceWithAbort(pending, signal);
   } finally {
-    creating = null;
+    signal?.removeEventListener("abort", release);
+    release();
+    if (creating === pending && creatingWaiters === 0) {
+      // 没有等待方的创建可以立即中止；仍有等待方时保留同一个创建事务。
+      await pending.catch(() => undefined);
+      if (creating === pending) {
+        creating = null;
+        creatingController = undefined;
+      }
+    }
   }
 }

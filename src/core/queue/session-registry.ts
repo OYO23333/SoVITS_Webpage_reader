@@ -1,6 +1,8 @@
 export class SessionRegistry {
   private currentId: string | undefined;
   private controllers = new Map<string, AbortController>();
+  private revision = 0;
+  private cancelledRevision = -1;
 
   start(): { id: string; signal: AbortSignal } {
     this.stop();
@@ -36,7 +38,18 @@ export class SessionRegistry {
     return this.currentId === id;
   }
 
+  /** 当前会话是否已经失效，即使失效后又被冷启动 adopt 也能识别。 */
+  wasInvalidatedSince(version: number): boolean {
+    return this.cancelledRevision >= version;
+  }
+
+  captureRevision(): number {
+    return this.revision;
+  }
+
   stop(): void {
+    this.revision++;
+    this.cancelledRevision = this.revision;
     for (const controller of this.controllers.values()) controller.abort();
     this.controllers.clear();
     this.currentId = undefined;

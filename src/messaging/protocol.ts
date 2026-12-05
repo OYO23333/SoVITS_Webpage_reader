@@ -22,6 +22,7 @@ export type MessageMap = {
     request: { articleId?: string; tabId?: number };
     response: void;
   };
+  "options/open": { request: undefined; response: void };
   "playback/start": {
     request: { articleId: string; startOrdinal?: number; tabId?: number };
     response: PlaybackSnapshot;

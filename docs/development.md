@@ -1,8 +1,11 @@
 # 开发文档 v2
 
-> 文档版本：v2  
-> 更新日期：2026-12-03  
-> 适用版本：GPT-SoVITS Reader 0.1.0（WXT 0.19 / Chrome MV3）  
+> 文档版本：v2
+>
+> 更新日期：2026-12-06
+>
+> 适用版本：GPT-SoVITS Reader 0.1.0（WXT 0.19 / Chrome MV3）
+>
 > 读者：第一次接手本项目的开发者
 
 本文是上手与排障手册；AI 助手的工作约束见仓库根目录 `CLAUDE.md`，协议与设计细节见 `docs/` 下其余文档。测试与打包见 `docs/testing-and-release.md`。
@@ -14,41 +17,32 @@
 - 修正 LRU 已接入合成写入路径的说明。
 - 增加已知问题清单、排障表与下一阶段优先级。
 - 2026-12-03：完成多模块代码审查；修正已经修复却仍标为待办的问题，新增播放回归测试，并补充当前功能边界与剩余风险。
-- 2026-12-05：接入自动化测试与打包环境（详见 `docs/testing-and-release.md`）。
+- 2026-12-05：接入自动化测试与打包环境；完成结构优化（Offscreen 播放器归位、浮层组件独立、控制器拆分、死代码清理）。
+- 2026-12-06：补齐人工验收项对应的自动回归；修复清缓存后恢复、历史关闭再开启、非法地址校验；补 16/48/128 图标与发布包校验；日志摘要增加敏感字段脱敏。
 
-## 当前分支与审查结论（2026-12-03）
+## 当前架构状态（2026-12-06）
 
-- 分支：`refactor/remove-sidepanel`，HEAD `b1a0616`。本分支在 `main` 上新增 `5ad3a57`（移除侧栏）和 `b1a0616`（分离开发/生产产物、固定默认开发端口）。
-- Side Panel、历史面板和正文编辑入口已移除。Popup 现在只有声音设置入口、播放状态和播控；**没有 UI 可以提取新文章或调用 `playback/start`**。现有文章/历史消息和核心服务仍保留，等待新阅读 UI。
-- `article/create`、`playback/start`、`history/*` 属于后台协议预留，不代表用户界面仍可操作。可以试听所选 Fabric 角色，不等于已验证完整网页朗读流程。
-- 源码/内容脚本/样式中没有 Side Panel 残留；生产 manifest 不含 `sidePanel`、`host_permissions`、开发 CSP 或 `localhost:3000`。
-- 原有 41 项测试通过。此次加入的 2 项回归测试目前失败：停止后旧启动仍播放、冷启动暂停会话无法继续。详见第 10 节。
-- 审查未修改业务源码；修改了总结文档与 `tests/unit/playback/playback-controller.test.ts`。
-
-### 已核实的旧问题状态
-
-| 旧问题                               | 当前状态 | 证据                                                                   |
-| ------------------------------------ | -------- | ---------------------------------------------------------------------- |
-| 缺少高亮样式                         | 已修复   | `highlighter.ts:117-125` 注入 `::highlight(reader-current)`            |
-| 启动和持久化串行化、`loading` 冷恢复 | 已修复   | `playback-controller.ts:117-120`、`:153-157`、`:195-202`；已有回归测试 |
-| 长错误体丢失结构化错误码             | 已修复   | `api-client.ts:4`、`:145-155` 最多读取 16 KiB 解析，只截断展示摘要     |
-| 试听缓存非事务写入                   | 已修复   | `voice-test-service.ts` 复用事务化的 `putCachedAudio`                  |
-| 旧 9880/api_v2 配置可能误判为示例    | 仍存在   | `options/App.tsx:58-75`                                                |
-| E2E 未接入                           | 仍存在   | `tests/e2e` 仅有 README                                                |
+- 分支：`refactor/remove-sidepanel`。Side Panel 保持移除；阅读 UI 已由 Popup 一键提取朗读、`workbench.html` 工作台和页面内 Shadow DOM 浮层接管。
+- 分层与依赖方向见 `docs/architecture.md`；本文只保留上手与排障信息。
+- 结构优化：`PlaybackController` 拆出 `playback-runtime-state`、`playback-restore`、`playback-effects`、`highlight-target`、`playback-gateway` 与 `serial-queue`；控制器从约 760 行降到约 600 行。
+- Offscreen 播放器位于 `entrypoints/offscreen/audio-player.ts`，不再占用 `services/` 命名。
+- 浮层 UI 位于 `components/floating/`，阅读编辑组件留在 `components/reader/`。
+- 已删除无调用表单、重复定位器、设置 store、重复 fallback/selection 与转发空文件；`core/extraction/sanitize.ts`、`site-rules.ts` 作为预留能力保留。
+- 生产 manifest 仍不含 `sidePanel`、`host_permissions`、开发 CSP 或 `localhost:3000`。
 
 ## 1. 当前状态
 
-| 项目                                            | 状态                                                         |
-| ----------------------------------------------- | ------------------------------------------------------------ |
-| GPT-SoVITS Fabric `GET /v1/audio/voices`        | 本机实测通过                                                 |
-| GPT-SoVITS Fabric `POST /v1/audio/speech`       | 本机实测返回 WAV                                             |
-| 扩展设置页「读取角色」                          | 本机实测通过，角色 `run_v1` 可选中                           |
-| 扩展「连接测试与试听」                          | 2026-12-02 本机实测连接成功                                  |
-| 网页提取、分句、保存、分句朗读                  | 核心逻辑已实现；原侧栏已移除，当前没有从 UI 启动新文章的入口 |
-| 高级合成参数（语言/切分/采样/语速）             | 已实现，按 Profile 条件显示                                  |
-| 文章/句子历史协议与 `segmentHistory`（0–50 条） | 已实现，schema v3；历史 UI 已移除，裁剪仍有问题              |
-| 旧 `gpt-sovits-api-v2`（`POST /tts`）           | 已实现，未在真实部署验证                                     |
-| Playwright E2E                                  | 已接入，14 项通过                                            |
+| 项目                                            | 状态                                                                                |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| GPT-SoVITS Fabric `GET /v1/audio/voices`        | 本机实测通过                                                                        |
+| GPT-SoVITS Fabric `POST /v1/audio/speech`       | 本机实测返回 WAV                                                                    |
+| 扩展设置页「读取角色」                          | 本机实测通过，角色 `run_v1` 可选中                                                  |
+| 扩展「连接测试与试听」                          | 2026-12-02 本机实测连接成功                                                         |
+| 网页提取、分句、保存、分句朗读                  | Popup 提取朗读、Workbench 编辑/点读、页面浮层播控已接入；真实 Chrome 交互待人工验收 |
+| 高级合成参数（语言/切分/采样/语速）             | 已实现，按 Profile 条件显示                                                         |
+| 文章/句子历史协议与 `segmentHistory`（0–50 条） | 已实现，schema v3；修改上限立即裁剪/隐藏，Workbench 可查看                          |
+| 旧 `gpt-sovits-api-v2`（`POST /tts`）           | 已实现，未在真实部署验证                                                            |
+| Playwright E2E                                  | 已接入，21 项通过（含 SW 冷启动恢复、Offscreen 重建、清缓存重合成、历史恢复）       |
 
 本轮实测配置：
 
@@ -271,23 +265,25 @@ Background → Popup / 后续阅读 UI 的 reader:playback-changed 事件
 src/
 ├─ entrypoints/
 │  ├─ background/index.ts     # 消息路由、合成调度、播放会话、快捷键
-│  ├─ reader.ts               # 按需注入的内容脚本
-│  ├─ content/                # selection / locator / highlighter
-│  ├─ popup/                  # 快速播控、声音设置入口
-│  ├─ options/                # Fabric / api_v2 配置、角色、缓存
-│  └─ offscreen/              # 两个 Audio：文章 + 试听
+│  ├─ reader.ts               # 按需注入的内容脚本 + 浮层挂载
+│  ├─ content/                # selection / highlighter
+│  ├─ popup/                  # 提取朗读、快速播控、工作台/设置入口
+│  ├─ options/                # Fabric / api_v2 配置、角色、缓存、历史
+│  ├─ workbench/              # 正文编辑、分句点读、历史、设置
+│  └─ offscreen/              # main.ts + audio-player.ts（两个 Audio）
 ├─ core/
-│  ├─ extraction/             # Readability + 清洗
+│  ├─ extraction/             # Readability 清洗；sanitize/site-rules 预留
 │  ├─ segmentation/           # 中英文分句、长句拆分、偏移
-│  ├─ queue/                  # 调度、重试、取消、预取
-│  ├─ cache/                  # cacheKey、LRU、音频读写
-│  └─ playback/               # 状态机、会话、进度
+│  ├─ history/ settings/      # 历史策略、推理参数规范化
+│  ├─ playback/               # controller / runtime-state / restore / effects / highlight-target
+│  ├─ queue/                  # serial-queue / scheduler / retry / prefetch / session-registry
+│  └─ cache/                  # cacheKey、LRU、音频读写
 ├─ providers/gpt-sovits/      # api-client / fabric-client / mapper / parser
-├─ services/                  # article / synthesis / playback / settings / voice-test
+├─ services/                  # article / synthesis / playback-gateway / offscreen / settings / voice-test / tab-reading
 ├─ storage/                   # Dexie schema、repositories、migrations
 ├─ messaging/                 # protocol.ts、handlers/register.ts
-├─ stores/                    # Zustand
-├─ components/                # player / reader / provider
+├─ stores/                    # Zustand（player / reader / use-playback-progress）
+├─ components/                # player / floating / reader / history / provider
 └─ types/ utils/
 ```
 
@@ -357,17 +353,17 @@ pnpm compile && pnpm test:coverage && pnpm lint && pnpm format:check
 
 E2E 测试需要 Chromium：`pnpm exec playwright install chromium`（首次）。
 
-当前基线（2026-12-05，本次实际执行）：
+当前基线（2026-12-06 回归）：
 
 - `pnpm compile`：通过
-- `pnpm test:coverage`：51 项单测通过，覆盖率 62.11%
-- `pnpm test:e2e`：14 项 E2E 通过（工作台、播放控制、缓存、SW 冷启动、网页提取）
+- `pnpm test:coverage`：86 项单测通过，覆盖率 70.57% lines / 72.59% branches / 74.59% functions
+- `pnpm test:e2e`：21 项通过（工作台、播放控制、缓存、SW 冷启动、Offscreen 重建、网页提取、挂起停止恢复、清缓存重合成、历史恢复）
 - `pnpm lint`：通过
 - `pnpm build`：通过
-- `pnpm release:package`：ZIP 校验通过，无开发标记、无 host_permissions
 - `pnpm format:check`：通过
+- `pnpm release:package`：2026-12-06 打包校验通过，无开发标记、无 host_permissions，含 16/48/128 图标与 SHA256SUMS
 
-详见 `docs/testing-and-release.md`。
+详见 `docs/testing-and-release.md`；需要人工验收的清单见 `docs/manual-acceptance.md`。
 
 ## 9. 排障
 
@@ -387,81 +383,45 @@ E2E 测试需要 Chromium：`pnpm exec playwright install chromium`（首次）�
 | 修改设置后仍请求旧地址                                       | 未保存，或旧配置被自动迁移                                              | 重新保存并做连接测试；检查服务地址是否以 `/v1` 结尾                          |
 | 高亮落在重复文本的第一次出现处                               | 高亮协议只传文本，没有 ordinal 或 sourceLocator                         | 见第 10 节；保留段落原文偏移用于定位，不能只用 `indexOf`                     |
 
-## 10. 已知问题（2026-12-03 代码审查）
+## 10. 已解决与剩余风险（2026-12-06）
 
-以下按影响排序，仅记录从当前代码与调用链确认的问题。审查中的旧问题误报已在上文单独更正，不再重复列出。
+### 已修复并有回归覆盖
 
-### 高优先级：先修播放控制
+| 原问题                     | 处理方式                                                                     | 验证                                               |
+| -------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------- |
+| 停止后等待中的旧启动仍播放 | 启动意图序号 + 会话/句序号二次校验 + Offscreen `applied` 应答                | `playback-controller.test.ts`                      |
+| 冷启动 paused 无法继续     | 持久化句内偏移；优先 resume 同一音频，缺失时从缓存重建，缓存失效再合成       | `playback-controller.test.ts`                      |
+| 重复句高亮命中首处         | 协议携带 `textQuote` / `occurrenceIndex` / `charRatio`，内容脚本多候选评分   | `highlighter.test.ts`、`highlight-target.test.ts`  |
+| 改地址后仍保存旧角色       | 地址/Profile 变化清空角色；保存前校验角色来自当前服务                        | `options.spec.ts`                                  |
+| 历史上限不立即裁剪         | 设置更新时裁剪 `segmentHistory`；文章历史用 `historyHidden` 逻辑隐藏         | `lifecycle.test.ts`                                |
+| LRU 并发误删/命中计数丢失  | 命中读改写放入事务；LRU 候选与删除同事务；按播放会话保护缓存键               | `lifecycle.test.ts`                                |
+| 旧 api_v2 配置被误判       | 增加空参考路径 + revision 1 条件                                             | `options.spec.ts` 与代码审查                       |
+| 合成 `attempts` 恒为 0     | 重试回调上报实际请求次数                                                     | `gpt-sovits.test.ts`                               |
+| 零调用组件/重复工具        | 删除无调用表单、定位器、设置 store、重复 fallback/selection 等               | `compile` + `lint`                                 |
+| 挂起播放卡“正在合成”       | 启动前先撤销旧会话与在途播放，Offscreen 控制/播放等待加超时和 `applied` 校验 | `playback.spec.ts` 挂起停止恢复用例                |
+| 清空音频后已有正文卡合成   | 保留正文与分句，只删历史/音频记录；重读时按完整缓存键重新合成                | `lifecycle.test.ts`、`playback.spec.ts` 清缓存用例 |
+| 播放中清缓存后恢复无声     | 缓存删除标记 + 代次校验，暂停恢复命中失效缓存时重建并重新合成                | `playback.spec.ts` 清缓存恢复用例                  |
+| Offscreen 关闭后显示播放中 | 控制/播放等待有超时；身份或 `loaded` 不符时重建 Offscreen 并从原句播放       | `playback.spec.ts` Offscreen 重建用例              |
+| 历史 0 再开启全部隐藏      | 恢复时按 `updatedAt` 取最近 N 篇可见，已删除句子不复活                       | `options.spec.ts` 历史恢复用例                     |
+| 非法地址先报角色错误       | 保存/试听前先 `parseBaseUrl`，ftp/带账号密码地址直接拒绝                     | `options.spec.ts` 非法地址用例                     |
+| 日志可能带敏感串           | `toErrorSummary` 折叠换行、截断 300 字符并脱敏 Bearer/token/api_key/密码     | `error-summary.test.ts`                            |
+| 商店图标缺失               | 生成 16/48/128 PNG，manifest 与 `action.default_icon` 接入，打包校验尺寸     | `release:package`                                  |
 
-1. **停止后，仍在等待设置的旧启动会重新播放**（高）
-   - 位置：`src/core/playback/playback-controller.ts:282-297`，相关停止逻辑在 `:502-509`。
-   - 原因：合成后检查过会话，但 `await getSettings()` 与 `chrome.runtime.sendMessage()` 之间没有再次校验 `sessions.isCurrent(sessionId)`。
-   - 复现：让 `getSettings()` 延迟；启动当前句，等合成完成后停止，再释放设置 Promise。旧 `run` 仍发送 `offscreen/play` 并把共享状态写为 `playing`。
-   - 证据：`tests/unit/playback/playback-controller.test.ts` 的「停止后等待中的启动不会重新发送播放」失败：期望没有播放消息，实际存在。
-   - 修复方向：发送播放和更新共享状态前重新校验当前会话；把会话失效与 Offscreen 已发出旧播放的撤销统一处理，并用本回归测试验证。
+### 仍然保留的风险
 
-2. **冷启动恢复的 `paused` 会话不能继续播放**（高）
-   - 位置：`src/core/playback/playback-controller.ts:83-120`、`:484-487`；`src/services/playback-service.ts:50-67`。
-   - 原因：恢复只更新后台字段；Offscreen 已关闭时没有音频源。点击继续只发 `offscreen/control resume`，不会调用 `ensureOffscreen()` 或重新发送 `offscreen/play`，还会先把后台标成 `playing`。
-   - 证据：回归测试「冷启动恢复 paused 会话后可以重新加载并继续播放」失败，恢复后没有播放消息，继续后仍没有。
-   - 修复方向：明确区分 Offscreen 可继续与必须重新加载的恢复状态；恢复后若需从缓存加载，先确保 Offscreen 存在，用已持久化的当前句/音色参数重建播放。
-
-### 中优先级：定位、配置和数据生命周期
-
-3. **重复句高亮始终定位第一次出现的位置**（中）
-   - 位置：`src/entrypoints/content/highlighter.ts:82-97`；调用方 `playback-controller.ts:560-571`。
-   - 原因：`index.text.indexOf(text)` 总是选首个匹配，空白弹性正则也一样；消息只传 `text` 和 `scroll`。
-   - 影响：文章有相同句子时，后句播放会高亮并滚动到首句。分段里保存的 `charStart` / `charEnd` / `sourceLocator` 没有传入高亮链路。
-   - 修复方向：把 article/segment ordinal 或原文定位信息传到内容脚本；定位需容忍 Readability 清洗、DOM 差异和动态页面，不要简单用全局偏移硬套。
-
-4. **修改服务地址后仍保存旧服务的角色**（中）
-   - 位置：`src/entrypoints/options/App.tsx:252-258`，校验在 `:156-164`。
-   - 影响：先读取 A 的角色，再改成 B 地址，仍可选中 A 角色并显示保存成功；之后试听或合成才报角色不存在。`changeProfile` 会清空角色，但直接修改地址没有同样失效处理。
-   - 修复方向：地址或 Profile 变化时清空 `voices`、`voiceId`、`voiceName`，要求重新读取角色；保存前校验当前角色确实来自当前地址的目录。
-
-5. **调低或关闭历史上限不会立即裁剪已有历史**（中）
-   - 位置：`src/services/settings-service.ts:69-78`、`src/storage/repositories/history-repository.ts:68-83`。
-   - 影响：例如已有 50 条句子历史，设为 5 或 0 后数据库仍保留旧记录；只有之后写入非零新历史才裁剪，重新开启后旧记录重新出现。文章历史由 `articles` / `playbackStates` 派生，也不存在关闭后清除这些记录的逻辑。
-   - 修复方向：先定义“0”是暂停记录还是清除历史，再统一 UI、查询与存储语义；若承诺保留 N 条，在设置更新事务中裁剪 `segmentHistory`，文章历史需另行定义数据生命周期。
-
-6. **LRU 候选计算与删除之间可能淘汰并发新增或正在使用的音频**（中）
-   - 位置：`src/core/cache/eviction-policy.ts:10-24`；调用方 `src/services/synthesis-service.ts:22-31`。
-   - 原因：先读 `audioCacheMeta` 快照并计算 victims，再另开事务删除；`protectedKeys` 只保护调用方自己的当前 key，不保护快照后由另一个合成任务写入、正在播放的 key。
-   - 影响：并发写入或缓存命中后，另一个 LRU 任务可能删除新音频，后续播放报 `AUDIO_CACHE_MISS`。15 秒节流降低频率，但不是互斥保证。
-   - 修复方向：在合适的事务/串行清理队列中重读元数据与候选；保护当前会话当前句和预取句；补两个清理任务与一次并发写入的测试。
-
-### 低优先级：健壮性与维护成本
-
-7. **旧 `gpt-sovits-api-v2` 配置仍会被自动当成示例并预填为 Fabric**（低）
-   - 位置：`src/entrypoints/options/App.tsx:58-75`。
-   - 影响：真实使用默认 9880 且没有 `voiceId` 的 api_v2 配置，打开设置页会显示成 Fabric 9881/v1，虽然未自动保存，但用户点击保存可能覆盖真实配置。
-   - 修复方向：用首次迁移版本/显式标记识别旧示例，不能仅根据 URL、Profile 和空角色推断；不自动改写用户输入。
-
-8. **合成任务 `attempts` 永远为 0**（低）
-   - 位置：`src/storage/repositories/audio-repository.ts:12-17`、`src/services/synthesis-service.ts:65-68`。
-   - 影响：最多三次的合成重试不会写入任务记录，无论成功还是失败，监控与排障均不能获得实际调用次数。
-   - 修复方向：重试回调上报次数并更新任务；取消不算已执行的调用，明确字段是重试次数还是总尝试次数。
-
-9. **侧栏移除后仍存在无调用方的表单与定位导出**（低）
-   - 位置：`src/components/provider/ConnectionForm.tsx`、`TestVoiceButton.tsx`、`VoicePresetForm.tsx`、`src/entrypoints/content/locator.ts`、`highlighter.ts:152` 的 `highlightText`。
-   - 影响：修改这些组件不会改变当前设置页或内容脚本行为，形成并行实现和维护误导。
-   - 修复方向：决定后续 UI 复用还是删除；复用前不要假定它们已被接入。
-
-10. **E2E 已接入，存储/缓存边界仍需补**（测试缺口）
-    - 当前单元测试主要覆盖分句、Provider、设置规范化、历史迁移和部分播放路径。
-    - E2E 已覆盖：工作台、播放控制、缓存、SW 冷启动恢复、网页提取（14 项通过）。
-    - 仍需补：真实权限弹窗（Chrome 原生气泡，不在 DOM 内）、目标 Windows Chrome 验收、消息协议集成测试。
-    - 详见 `docs/testing-and-release.md`。
+1. **真实 Chrome 的人工验收**：SW 回收、Offscreen 重建、原生权限弹窗、工具栏 Popup 生命周期已在 E2E 中用 Chromium 覆盖主要路径，但目标 Windows Chrome 仍需按本文第 8 节复跑。
+2. **E2E 稳定性**：本机 21 项已通过；仍需观察 CI/Windows 差异，失败时保留 trace。
+3. **预留但未接入**：`core/extraction/sanitize.ts`、`core/extraction/site-rules.ts` 尚无调用方，属于后续清洗/站点规则能力。
+4. **消息协议集成测试**：Offscreen 专属路由、错误信封仍缺少 `tests/integration` 覆盖。
+5. **真实 Fabric 与发布包**：本轮 E2E 使用 mock TTS；真实 Fabric 音质、长文本性能和 ZIP 解包加载仍需人工复验。
 
 ## 11. 下一阶段
 
-1. 修复停止竞态和冷启动暂停恢复，让新增 2 项回归测试通过（已修复，51 项单测通过）。
-2. 决定并实现新阅读 UI 的最小路径：提取 → 保存 → 开始朗读 → 播控；同时传递分段定位信息，解决重复句高亮。
-3. 修复地址变更后的角色失效，明确历史保留/关闭语义，补对应测试。
-4. 修复 LRU 并发淘汰，清理或接回无调用方组件，补齐任务尝试次数。
-5. ~~新 UI 可用后接入 Playwright E2E~~ **已完成**：14 项 E2E 覆盖加载扩展、打开测试页、提取、合成、播放、冷启动。
-6. 补消息协议集成测试、真实 Fabric 人工验收、Windows Chrome 验收。
-7. 后续再评估站点规则、自动权重切换、上传参考音频、PDF/EPUB、右键菜单。
+1. 继续观察 `cold-start.spec.ts` 在 CI 与 Windows 的稳定性，失败时保留 trace。
+2. 补消息协议集成测试：Offscreen 专属路由、错误信封、过期事件。
+3. 真实 Fabric 与 Windows Chrome 人工验收，记录与 CI Chromium 的差异。
+4. 接入预留的清洗选项与站点规则；再评估自动权重切换、上传参考音频、PDF/EPUB、右键菜单。
+5. 上架前准备商店截图、权限说明和发布文案；图标已补齐。
 
 ## 12. 文档维护
 

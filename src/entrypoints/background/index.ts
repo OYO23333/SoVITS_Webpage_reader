@@ -32,21 +32,17 @@ export default defineBackground(() => {
       if (tabId !== undefined) params.set("tabId", String(tabId));
       const query = params.toString();
       const url = chrome.runtime.getURL(`workbench.html${query ? `?${query}` : ""}`);
-      const existing = await chrome.tabs.query({
-        url: `${chrome.runtime.getURL("workbench.html")}*`,
-      });
-      const own = existing[0];
-      if (own?.id !== undefined) {
-        await chrome.tabs.update(own.id, { active: true, url });
-      } else {
-        await chrome.tabs.create({ url });
-      }
+      // 生产 manifest 没有 tabs 权限，不能按 URL 查询；直接新开工作台更可靠。
+      await chrome.tabs.create({ url });
     },
+    "options/open": () => chrome.runtime.openOptionsPage(),
     "article/last": async () => {
+      // 优先最近编辑/保存的文章，避免 lastPlayback 把刚保存但未播放的文章遮住。
+      const latest = (await listArticles()).slice(0, 1);
+      if (latest.length) return latest;
       const result = await chrome.storage.local.get("lastPlayback");
       const articleId = (result.lastPlayback as { articleId?: string } | undefined)?.articleId;
-      if (!articleId) return [];
-      const article = await getArticle(articleId);
+      const article = articleId ? await getArticle(articleId) : undefined;
       return article ? [article] : [];
     },
     "article/get": async ({ articleId }) => {
@@ -56,10 +52,10 @@ export default defineBackground(() => {
     },
     "playback/start": async ({ articleId, startOrdinal, tabId }) => {
       const state = await playbackController.start(articleId, startOrdinal ?? 0, tabId);
-      if (!state.sessionId) throw new Error("播放会话创建失败");
+      // 新 start 会取消仍在等待 Offscreen 初始化的旧启动；返回现有快照即可。
       return {
-        sessionId: state.sessionId,
-        articleId,
+        sessionId: state.sessionId ?? "",
+        articleId: state.articleId ?? articleId,
         currentOrdinal: state.currentOrdinal,
         status: state.status,
         updatedAt: Date.now(),

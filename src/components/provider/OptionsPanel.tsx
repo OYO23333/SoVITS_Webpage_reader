@@ -19,7 +19,7 @@ const PROFILE_DEFAULT_URL: Record<ApiProfile, string> = {
   "gpt-sovits-api-v2": "http://127.0.0.1:9880",
 };
 
-export default function OptionsPanel() {
+export default function OptionsPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const [provider, setProvider] = useState<ProviderConfig>({ ...DEFAULT_PROVIDER });
   const [preset, setPreset] = useState<VoicePreset>({ ...DEFAULT_PRESET });
   const [voices, setVoices] = useState<VoiceInfo[]>([]);
@@ -74,9 +74,11 @@ export default function OptionsPanel() {
         if (isLegacyDemo) setMessage("旧的示例地址尚未配置，请读取角色并保存。");
         if (activeProvider.apiProfile === "gpt-sovits-fabric-v1") {
           const origin = tryOrigin(activeProvider.baseUrl);
-          const granted = origin
-            ? await chrome.permissions.contains({ origins: [`${origin}/*`] }).catch(() => false)
-            : false;
+          // 内容脚本里没有 chrome.permissions；浮层只读展示，授权与保存回设置页。
+          const granted =
+            embedded || !origin
+              ? embedded
+              : await chrome.permissions.contains({ origins: [`${origin}/*`] }).catch(() => false);
           if (granted) {
             const list = await sendMessage("config/voices", {
               provider: activeProvider,
@@ -135,6 +137,9 @@ export default function OptionsPanel() {
   }
 
   async function requestOrigin(): Promise<void> {
+    if (embedded || !globalThis.chrome?.permissions?.request) {
+      throw new Error("浮层内不能申请主机权限，请打开扩展设置页修改并保存。");
+    }
     const origin = new URL(parseBaseUrl(provider.baseUrl)).origin;
     const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
     if (!granted) throw new Error("未授予该 TTS 服务地址的访问权限");
@@ -165,6 +170,7 @@ export default function OptionsPanel() {
   }
 
   function validate(): void {
+    parseBaseUrl(provider.baseUrl);
     if (isFabric) {
       if (!preset.voiceId?.trim()) throw new Error("请先点击“读取角色”，选择一个 Fabric 角色");
       if (!voicesLoadedBaseUrl) throw new Error("请先读取当前服务的角色列表");
@@ -241,6 +247,18 @@ export default function OptionsPanel() {
 
   return (
     <section className="reader-options">
+      {embedded && (
+        <p className="reader-options__hint">
+          浮层内只读展示声音配置。
+          <button
+            type="button"
+            className="reader-options__secondary"
+            onClick={() => void sendMessage("options/open", undefined)}
+          >
+            打开完整设置
+          </button>
+        </p>
+      )}
       <div className="reader-options__intro">
         <span className="reader-options__eyebrow">声音与接口</span>
         <h2>让文章听起来像你想要的</h2>
@@ -346,10 +364,10 @@ export default function OptionsPanel() {
           <AdvancedParamsPanel preset={preset} isFabric={isFabric} onChange={updatePreset} />
         </div>
         <div className="reader-options__actions">
-          <button className="reader-options__primary" type="submit">
+          <button className="reader-options__primary" type="submit" disabled={embedded}>
             保存配置
           </button>
-          <button type="button" disabled={testing} onClick={() => void test()}>
+          <button type="button" disabled={testing || embedded} onClick={() => void test()}>
             {testing ? "测试中…" : "连接测试与试听"}
           </button>
         </div>

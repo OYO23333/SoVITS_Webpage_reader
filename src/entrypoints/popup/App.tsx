@@ -25,10 +25,9 @@ export default function App() {
   }, [setProgress]);
 
   const openWorkbench = useCallback(() => {
-    void sendMessage("workbench/open", {
-      ...(progress.articleId ? { articleId: progress.articleId } : {}),
-    }).catch((cause) => setError(toUserMessage(cause)));
-  }, [progress.articleId]);
+    // 不强行带入正在播放的旧文章，让工作台按最近编辑/打开记录选择。
+    void sendMessage("workbench/open", {}).catch((cause) => setError(toUserMessage(cause)));
+  }, []);
 
   async function readCurrent(): Promise<void> {
     setBusy(true);
@@ -44,7 +43,8 @@ export default function App() {
         ...(article.language ? { language: article.language } : {}),
       });
       await sendMessage("playback/start", { articleId: created.articleId, tabId });
-      await sendMessage("workbench/open", { articleId: created.articleId, tabId });
+      // 留在当前文章页，用户可立即使用悬浮控件；工作台仍可从其按钮单独打开。
+      await chrome.tabs.sendMessage(tabId, { type: "reader:show-overlay", payload: {} });
     } catch (cause) {
       setError(toUserMessage(cause));
     } finally {

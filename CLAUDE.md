@@ -19,7 +19,7 @@ GPT-SoVITS 阅读器：Chrome Manifest V3 扩展，提取网页正文 → 中英
 - 存储：IndexedDB + Dexie 4（音频 Blob）；`chrome.storage.local` 存轻量设置；`chrome.storage.session` 存当前播放会话（SW 冷启动恢复用）
 - 通信：原生 `chrome.runtime` + 类型化消息（`src/messaging/protocol.ts`）
 - 播放：Offscreen Document + `HTMLAudioElement`
-- 测试：Vitest（单元）；Playwright E2E 尚未接入
+- 测试：Vitest（单元）+ Playwright（真实 Chromium 扩展 E2E，mock TTS）
 - 包管理：pnpm 10；Node >= 20
 - 后端：无业务后端。唯一外部依赖是用户本机的 GPT-SoVITS Fabric（默认 `http://127.0.0.1:9881/v1`，API Profile `gpt-sovits-fabric-v1`，OpenAI 兼容接口，**已在本机 Fabric 实测 `/audio/voices` 与 `/audio/speech`，扩展端连接测试与试听通过**）；旧 `gpt-sovits-api-v2`（`POST /tts`）保留给非 Fabric 部署，**未验证**
 - 部署：开发模式 `pnpm dev` 加载 `.output/chrome-mv3-dev`；生产模式 `pnpm build` 加载 `.output/chrome-mv3`。两套产物不要混用，WXT 只在 serve 模式给开发版注入 `localhost` CSP
@@ -31,6 +31,7 @@ pnpm install        # 安装依赖
 pnpm dev            # 开发模式（HMR）
 pnpm compile        # wxt prepare + tsc --noEmit，改完代码必须跑
 pnpm test           # Vitest 单元测试
+pnpm test:e2e       # Playwright 扩展 E2E（自动 build + mock TTS）
 pnpm lint           # ESLint
 pnpm format         # Prettier 写回
 pnpm format:check   # Prettier 校验（CI 会跑）
@@ -68,35 +69,39 @@ pnpm zip            # 打包分发
 src/
 ├─ entrypoints/
 │  ├─ background/index.ts     # Service Worker：消息路由、调度、快捷键
-│  ├─ reader.ts               # 按需注入的内容脚本（reader.js），提取 + 高亮
-│  ├─ content/                # selection / locator / highlighter（被 reader.ts 引用）
-│  ├─ popup/                  # 现有快速播控 + 声音设置入口
-│  ├─ options/                # 服务地址、声音预设、缓存管理
-│  └─ offscreen/              # 音频播放（普通 HTML 入口，不用 defineUnlistedScript）
-├─ core/                      # 纯逻辑，不依赖 React 和 Chrome API，便于单测
-│  ├─ extraction/  ├─ segmentation/  ├─ queue/  ├─ cache/  └─ playback/
+│  ├─ reader.ts               # 按需注入的内容脚本（reader.js），提取 + 高亮 + 浮层挂载
+│  ├─ content/                # selection / highlighter（被 reader.ts 引用）
+│  ├─ popup/                  # 提取朗读、快速播控、工作台/设置入口
+│  ├─ options/                # 服务地址、声音预设、缓存、历史
+│  ├─ workbench/              # 正文编辑、分句点读、历史、设置
+│  └─ offscreen/              # 音频播放（main.ts + audio-player.ts）
+├─ core/                      # 领域逻辑：纯函数 + 播放/队列状态机
+│  ├─ extraction/  ├─ segmentation/  ├─ history/  ├─ settings/
+│  ├─ playback/               # controller / runtime-state / restore / effects / highlight-target
+│  ├─ queue/                  # serial-queue / scheduler / retry / prefetch / session-registry
+│  └─ cache/
 ├─ providers/gpt-sovits/      # API 适配器：api-client / fabric-client / request-mapper / response-parser
-├─ services/                  # 编排层：article / synthesis / playback(offscreen) / settings / voice-test
+├─ services/                  # article / synthesis / playback-gateway / offscreen / settings / voice-test / tab-reading
 ├─ storage/                   # Dexie schema、repositories、migrations 记录
 ├─ messaging/                 # protocol.ts 集中定义消息；handlers/register.ts 按上下文注册
-├─ stores/                    # Zustand（player-store / settings-store）
-├─ components/                # player / reader / provider
+├─ stores/                    # Zustand（player-store / reader-store / use-playback-progress）
+├─ components/                # player / floating / reader / history / provider
 └─ types/  utils/
-tests/unit/                   # Vitest；tests/integration、tests/e2e 目前只有 README
-docs/                         # development（上手/排障）/ architecture / message-protocol / storage-design / text-segmentation / gpt-sovits-api
+tests/unit/                   # Vitest；tests/e2e 为 Playwright 扩展实测
+docs/                         # development / testing-and-release / architecture / 协议与存储设计
 ```
 
 ## 架构红线（改动前必读）
 
 1. **消息路由按上下文划分**：`offscreen/play`、`offscreen/control`、`offscreen/voice-test` 只能由 Offscreen 监听，background 不得注册同名 handler，否则会抢走消息导致"显示播放中但无声"。`registerMessageHandler` 接受 `Partial<HandlerMap>`，只注册本上下文负责的 type。
-2. **SW 不是常驻播放器**：会话靠 `chrome.storage.session` 的 `reader:activePlayback` 恢复，`SessionRegistry.adopt()` 接管 Offscreen 里仍在播放的会话。`timeupdate` 可纠正落后的持久化序号；过期序号丢弃，当前 `ended` 推进下一句。已有冷启动与并发单测，但 `paused` 冷恢复与停止期间启动仍存在已复现问题。
-3. **Offscreen 里有两个 Audio**：文章播放器 + 独立试听播放器（`playback-service.ts`）。试听不打断文章；试听缓存以 `voice-test:` 前缀写入，播完即删。
+2. **SW 不是常驻播放器**：会话靠 `chrome.storage.session` 的 `reader:activePlayback` 恢复，`SessionRegistry.adopt()` 接管 Offscreen 里仍在播放的会话。`timeupdate` 可纠正落后的持久化序号；过期序号丢弃，当前 `ended` 推进下一句。已有冷启动、停止竞态与并发回归测试；真实 Chrome 的 SW/Offscreen 回收行为仍需按人工清单验收。
+3. **Offscreen 里有两个 Audio**：文章播放器 + 独立试听播放器（`entrypoints/offscreen/audio-player.ts`）。试听不打断文章；试听缓存以 `voice-test:` 前缀写入，播完即删。
 4. **过期请求丢弃而不是报错**：`AudioPlayer.play()` 用 `loadSequence` 序号使在途加载失效，被取代的 play 静默 return，不得用新会话的 sessionId/ordinal 上报 error。
 5. **缓存键包含音色指纹**（provider/apiProfile/preset revision/角色 id 与名称/权重/参考音频/推理参数），不允许只按 `textHash` 查 `audioCache`。
    Fabric Profile 的参考音频与参考文本由 Fabric 按角色管理，扩展只保存 `voiceId`/`voiceName`。
 6. **缓存统计走 `audioCacheMeta` 轻量表**（schema v2），不要把 `audioCache.toArray()` 全量 Blob 读进内存。LRU 在合成写入后异步触发，保护当前 cacheKey。
 7. **分段保留原文偏移**：`splitText` 返回 `charStart/charEnd`，短句合并取原文切片，不插入空格。`createSegments` 哈希并发上限 8。
-8. **高亮用 CSS Custom Highlight API**（`content/highlighter.ts`），动态注入 `::highlight(reader-current)` 样式，不支持时回退 outline；文本索引带 MutationObserver 失效缓存，不要每句全页扫两遍。当前仅按文本查找首个匹配，重复句定位仍待修复。
+8. **高亮用 CSS Custom Highlight API**（`content/highlighter.ts`），动态注入 `::highlight(reader-current)` 样式，不支持时回退 outline；文本索引带 MutationObserver 失效缓存，不要每句全页扫两遍。高亮载荷携带 `textQuote`、`occurrenceIndex`、`charRatio`，内容脚本按上下文多候选定位；不要再退回全局 `indexOf`。
 9. **正文提取在 `document.cloneNode(true)` 副本上运行**，不改原页面；内容脚本有 `__gptSovitsReaderReady__` 注入守卫，避免监听器累积。
 
 ## 代码规范
@@ -112,7 +117,7 @@ docs/                         # development（上手/排障）/ architecture / m
 1. 从 `main` 切功能分支，不要把实验性改动直接堆在 `main`
 2. 开发 + 单元测试 + 本地实测：开发模式加载 `.output/chrome-mv3-dev`，生产验收加载 `.output/chrome-mv3`
 3. 提交 PR，审查通过后合并
-4. CI 必须全绿：`compile / test / lint / format:check / build`。2026-12-03 审查时 compile / lint / format:check / build 通过；测试在加入 2 项回归后有 41 项通过、2 项失败，不能称当前全绿。
+4. CI 必须全绿：`compile / test / lint / format:check / build`，E2E 见 `docs/testing-and-release.md`。2026-12-06 回归后：单元 86 项、E2E 21 项通过，compile / lint / format:check / build 通过；真实 Windows Chrome 的人工验收仍按 `docs/manual-acceptance.md` 执行。
 
 ## 安全与隐私
 
@@ -144,7 +149,8 @@ docs/                         # development（上手/排障）/ architecture / m
 - Fabric OpenAI 兼容接口已在本机实测（`http://127.0.0.1:9881/v1`，`GET /audio/voices`、`POST /audio/speech` 返回 WAV；扩展端连接测试与试听通过，角色 `run_v1`）；旧 `gpt-sovits-api-v2` 仍未在真实部署验证
 - 参考音频/参考文本选择在 Fabric「合成」页完成，扩展只选择角色；Fabric 原始 WebSocket JSON-RPC（需本机 Bearer 凭据）未接入
 - 自动权重切换、上传参考音频、站点规则、PDF/EPUB、右键菜单（`contextMenus` 权限已声明但菜单未注册）未实现
-- E2E / Playwright 未接入；Offscreen、权限、冷启动恢复需在目标 Chrome 实测
+- E2E 已接入并覆盖播放、停止恢复、清缓存重合成、冷启动、Offscreen 重建、历史恢复与网页提取；目标 Windows Chrome 的权限弹窗、真实 SW 回收时序仍需按 `docs/manual-acceptance.md` 实测
+- 16/48/128 图标已接入 manifest 与 `action.default_icon`，`release:package` 会校验 PNG 尺寸；商店截图、权限说明和发布文案仍待准备
 - 多 Provider 类型当前只有 `gpt-sovits`
-- 原 Side Panel 及其正文编辑/历史面板已移除，后续重新开发阅读 UI；现有 Popup 仅提供播控与设置入口
-- 2026-12-03 审查确认：停止期间旧启动仍可能发送播放、冷启动 `paused` 恢复后不能继续、重复句高亮定位首处、修改服务地址后保留旧角色、历史上限未立即裁剪、LRU 存在并发淘汰竞态。完整清单与验证证据见 `docs/development.md` 的「已知问题」
+- 阅读入口为 Popup 一键提取、Workbench 编辑/点读、页面内 Shadow DOM 浮层播控；Side Panel 已移除
+- 2026-12-03 审查发现的停止竞态、冷启动 `paused` 恢复、重复句高亮、改地址旧角色、历史上限裁剪、LRU 并发淘汰均已修复并有回归测试；剩余风险见 `docs/development.md`

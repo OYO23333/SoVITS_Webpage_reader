@@ -2,6 +2,8 @@ import { test, expect } from "./fixtures";
 import {
   createArticle,
   seedProviderConfig,
+  sendExtensionMessage,
+  setMockTts,
   startPlayback,
   waitForPlaybackStatus,
 } from "./fixtures";
@@ -75,6 +77,79 @@ test.describe("播放控制", () => {
     await waitForPlaybackStatus(workbench, ["playing"]);
     await workbench.waitForTimeout(800);
     expect((await mockState()).speechRequests).toBe(baseline);
+  });
+
+  test("合成请求挂起时停止可恢复，重新提取朗读进入新会话", async ({ workbench, mockState }) => {
+    await seedProviderConfig(workbench);
+    const first = await createArticle(workbench, "挂起的第一篇正文用于停止恢复测试。");
+    await setMockTts({ pauseSpeech: true });
+    await startPlayback(workbench, first.articleId);
+    await expect.poll(async () => (await mockState()).speechRequests).toBeGreaterThanOrEqual(1);
+    await waitForPlaybackStatus(workbench, ["loading"]);
+
+    // 这里故意不释放旧 HTTP 请求：扩展必须自己 abort，不能依赖服务端响应。
+    await workbench.getByTestId("player-stop").click();
+    await waitForPlaybackStatus(workbench, ["stopped"]);
+    await setMockTts({ pauseSpeech: false });
+    const baseline = (await mockState()).speechRequests;
+    const second = await createArticle(workbench, "重新提取的第二篇正文用于恢复朗读测试。");
+    await startPlayback(workbench, second.articleId);
+    const state = await waitForPlaybackStatus(workbench, ["playing"]);
+    expect(state.status).toBe("playing");
+    // 预取会并发合成多句，只断言新会话确实发起了新的合成请求。
+    expect((await mockState()).speechRequests).toBeGreaterThan(baseline);
+  });
+
+  test("历史为 0 且音频清空后，已有正文直接重新合成", async ({ workbench, mockState }) => {
+    await seedProviderConfig(workbench);
+    const { articleId } = await createArticle(workbench, "保留正文并清空音频后应重新合成。");
+    await startPlayback(workbench, articleId);
+    await waitForPlaybackStatus(workbench, ["playing"]);
+    await workbench.getByTestId("player-stop").click();
+    await waitForPlaybackStatus(workbench, ["stopped"]);
+    await workbench.waitForTimeout(1_000);
+    const baseline = (await mockState()).speechRequests;
+
+    await workbench.getByRole("button", { name: "声音设置" }).click();
+    await workbench.getByLabel("历史记录条数（0–50）").fill("0");
+    await workbench.getByLabel("历史记录条数（0–50）").blur();
+    await expect(workbench.getByRole("status")).toContainText("历史记录已关闭");
+    await workbench.getByRole("button", { name: "清空音频缓存" }).click();
+    await expect(workbench.getByRole("status")).toContainText("音频缓存已清空");
+
+    // 使用保留的 articleId，不调用 article/create；清缓存后必须重新合成。
+    await startPlayback(workbench, articleId);
+    await waitForPlaybackStatus(workbench, ["playing"]);
+    expect((await mockState()).speechRequests).toBeGreaterThan(baseline);
+  });
+
+  test("播放中清缓存后，暂停恢复会重新合成而不是无声恢复旧实例", async ({
+    workbench,
+    mockState,
+  }) => {
+    await seedProviderConfig(workbench);
+    const { articleId } = await createArticle(workbench, "清空缓存后暂停恢复必须重新合成。");
+    await startPlayback(workbench, articleId);
+    await waitForPlaybackStatus(workbench, ["playing"]);
+    await sendExtensionMessage(workbench, "playback/control", { action: "pause" });
+    await waitForPlaybackStatus(workbench, ["paused"]);
+    const baseline = (await mockState()).speechRequests;
+    await sendExtensionMessage(workbench, "cache/clear");
+    await sendExtensionMessage(workbench, "playback/control", { action: "resume" });
+    await waitForPlaybackStatus(workbench, ["playing"]);
+    await expect.poll(async () => (await mockState()).speechRequests).toBeGreaterThan(baseline);
+  });
+
+  test("真实 Offscreen 被关闭后继续，重建并从原句播放", async ({ workbench, offscreen }) => {
+    await seedProviderConfig(workbench);
+    const { articleId } = await createArticle(workbench, "Offscreen 关闭后继续应重新创建并播放。");
+    await startPlayback(workbench, articleId);
+    await waitForPlaybackStatus(workbench, ["playing"]);
+    await sendExtensionMessage(workbench, "playback/control", { action: "pause" });
+    await waitForPlaybackStatus(workbench, ["paused"]);
+    expect(await offscreen.close()).toBe(true);
+    await sendExtensionMessage(workbench, "playback/control", { action: "resume" });
+    await waitForPlaybackStatus(workbench, ["playing"]);
   });
 
   test("服务不可达时进入 error 并给出可定位错误", async ({ workbench }) => {

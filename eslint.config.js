@@ -9,6 +9,8 @@ export default tseslint.config(
       ".output",
       ".wxt",
       "coverage",
+      "playwright-report",
+      "test-results",
       "src/wxt.d.ts",
       ".rewrite-normalize.cjs",
     ],

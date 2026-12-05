@@ -34,6 +34,19 @@ describe("当前句高亮定位", () => {
     expect(currentRange().startContainer).toBe(secondParagraph.firstChild);
   });
 
+  it("命中重复句后滚动到当前句所在元素", () => {
+    document.body.innerHTML = "<p>开场。好的。中段。</p><p>继续。好的。结尾。</p>";
+    const secondParagraph = document.querySelectorAll("p")[1]!;
+    const scrollIntoView = vi.fn();
+    secondParagraph.scrollIntoView = scrollIntoView;
+    const result = locateAndHighlight("好的。", true, {
+      textQuote: { prefix: "继续。", exact: "好的。", suffix: "结尾。" },
+      occurrenceIndex: 1,
+    });
+    expect(result).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+  });
+
   it("缺少上下文时仍可按相同句子的序号定位", () => {
     document.body.innerHTML = "<p>好的。</p><p>好的。</p><p>好的。</p>";
     const result = locateAndHighlight("好的。", false, { occurrenceIndex: 2 });

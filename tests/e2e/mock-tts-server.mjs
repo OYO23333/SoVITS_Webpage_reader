@@ -63,6 +63,9 @@ const state = {
   voiceRequests: 0,
   speechRequests: 0,
   lastSpeechBody: undefined,
+  pauseSpeech: false,
+  speechDelayMs: 0,
+  speechRequestsStarted: 0,
 };
 
 function sendJson(response, status, body) {
@@ -104,8 +107,14 @@ const server = createServer(async (request, response) => {
 
   if (request.method === "POST" && url.pathname === "/v1/audio/speech") {
     state.speechRequests += 1;
+    state.speechRequestsStarted += 1;
     const raw = await readBody(request);
     state.lastSpeechBody = raw;
+    if (state.pauseSpeech || state.speechDelayMs > 0) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, state.pauseSpeech ? 60_000 : state.speechDelayMs),
+      );
+    }
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -137,10 +146,23 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === "POST" && url.pathname === "/__control") {
+    const raw = await readBody(request);
+    const patch = JSON.parse(raw);
+    if (typeof patch.pauseSpeech === "boolean") state.pauseSpeech = patch.pauseSpeech;
+    if (typeof patch.speechDelayMs === "number" && patch.speechDelayMs >= 0) {
+      state.speechDelayMs = patch.speechDelayMs;
+    }
+    sendJson(response, 200, state);
+    return;
+  }
+
   if (request.method === "POST" && url.pathname === "/__reset") {
     state.voiceRequests = 0;
     state.speechRequests = 0;
     state.lastSpeechBody = undefined;
+    state.pauseSpeech = false;
+    state.speechDelayMs = 0;
     sendJson(response, 200, { ok: true });
     return;
   }

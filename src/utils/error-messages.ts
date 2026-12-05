@@ -67,6 +67,9 @@ export function toUserMessage(error: unknown): string {
     if (code === "AUDIO_CACHE_MISS") {
       return "音频缓存已失效，请重新播放当前句。";
     }
+    if (code === "OFFSCREEN_TIMEOUT" || code === "PLAYBACK_NOT_APPLIED") {
+      return "后台播放器未能加载当前句。请点击“停止”，再点击“开始朗读”重试。";
+    }
     if (code === "HTTP_401" || code === "HTTP_403") {
       return "GPT-SoVITS 拒绝访问。请检查服务是否开启了 Token 或访问控制。";
     }

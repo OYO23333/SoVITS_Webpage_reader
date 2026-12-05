@@ -37,12 +37,16 @@ function listZipEntries(file) {
   }
 }
 
-function readZipEntry(file, entry) {
+function readZipEntryBuffer(file, entry) {
   try {
-    return execFileSync("unzip", ["-p", file, entry], { encoding: "utf8" });
+    return execFileSync("unzip", ["-p", file, entry]);
   } catch {
-    return execFileSync("tar", ["-xOf", file, entry], { encoding: "utf8" });
+    return execFileSync("tar", ["-xOf", file, entry]);
   }
+}
+
+function readZipEntry(file, entry) {
+  return readZipEntryBuffer(file, entry).toString("utf8");
 }
 
 const entries = listZipEntries(zipPath);
@@ -108,6 +112,30 @@ for (const file of requiredHtml) {
   if (!entrySet.has(file)) errors.push(`缺少必需文件: ${file}`);
 }
 
+// 4.1 图标：商店和工具栏都要求 16/48/128，且必须是真实 PNG 尺寸。
+for (const size of ["16", "48", "128"]) {
+  const entry = manifest.icons?.[size];
+  if (!entry) {
+    errors.push(`manifest.icons 缺少 ${size}px 图标`);
+    continue;
+  }
+  if (!entrySet.has(entry)) {
+    errors.push(`manifest.icons 引用的文件不在 zip 内: ${entry}`);
+    continue;
+  }
+  const image = readZipEntryBuffer(zipPath, entry);
+  const isPng = image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (!isPng) {
+    errors.push(`${entry} 不是 PNG 文件`);
+    continue;
+  }
+  const width = image.readUInt32BE(16);
+  const height = image.readUInt32BE(20);
+  if (width !== Number(size) || height !== Number(size)) {
+    errors.push(`${entry} 尺寸为 ${width}x${height}，应为 ${size}x${size}`);
+  }
+}
+
 // 5. source map
 if (entries.some((entry) => entry.endsWith(".map"))) errors.push("zip 内含 .map 文件");
 for (const entry of textEntries) {
@@ -122,8 +150,8 @@ function sha256(buffer) {
 }
 const checksumLines = [];
 for (const entry of entries.filter((item) => !item.endsWith("/"))) {
-  const content = readZipEntry(zipPath, entry);
-  checksumLines.push(`${sha256(Buffer.from(content, "utf8"))}  ${entry}`);
+  const content = readZipEntryBuffer(zipPath, entry);
+  checksumLines.push(`${sha256(content)}  ${entry}`);
 }
 writeFileSync(resolve(root, ".output", "SHA256SUMS"), `${checksumLines.join("\n")}\n`, "utf8");
 
@@ -137,8 +165,3 @@ console.log(`[verify] 发布包通过：${zipPath}`);
 console.log(
   `[verify] ${entries.filter((e) => !e.endsWith("/")).length} 个文件，校验和写入 .output/SHA256SUMS`,
 );
-
-// 提醒：没有图标时 Chrome Web Store 会拒绝上架，但不阻断本地打包。
-if (!manifest.icons) {
-  console.warn("[verify] 注意：manifest 没有 icons，Chrome Web Store 上架前需要补 16/48/128 PNG。");
-}

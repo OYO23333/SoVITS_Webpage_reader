@@ -26,6 +26,7 @@ export class AudioPlayer {
   private testObjectUrl: string | undefined;
   private testCacheKey: string | undefined;
   private testPlaySequence = 0;
+  private playToken = 0;
 
   constructor() {
     this.audio.preload = "auto";
@@ -46,25 +47,15 @@ export class AudioPlayer {
         if (message.protocolVersion !== 1) return;
         if (message.type === "offscreen/play") {
           const request = message.payload as PlayRequest;
-          void this.play(request).then(
-            () =>
+          void this.play(request)
+            .then((applied) =>
               sendResponse({
-                applied: true,
+                applied,
                 sessionId: request.sessionId,
                 ordinal: request.ordinal,
               }),
-            (error) => {
-              // 被取代的加载不应答错误，避免把新会话标成失败。
-              if (this.sessionId === request.sessionId && this.ordinal === request.ordinal) {
-                void this.emit("error", toUserMessage(error));
-              }
-              sendResponse({
-                applied: false,
-                sessionId: request.sessionId,
-                ordinal: request.ordinal,
-              });
-            },
-          );
+            )
+            .catch(() => sendResponse({ applied: false }));
           return true;
         }
         if (message.type === "offscreen/control") {
@@ -75,7 +66,9 @@ export class AudioPlayer {
             sessionId?: string;
             ordinal?: number;
           };
-          void this.control(request).then(sendResponse, () => sendResponse(this.playbackState()));
+          void this.control(request)
+            .then(sendResponse)
+            .catch(() => sendResponse({ ...this.playbackState(), loaded: false }));
           return true;
         }
         if (message.type === "offscreen/voice-test") {
@@ -138,32 +131,40 @@ export class AudioPlayer {
     return this.playbackState();
   }
 
-  private async play(request: PlayRequest): Promise<void> {
+  private async play(request: PlayRequest): Promise<boolean> {
+    const token = ++this.playToken;
     // 先使所有在途的 play() 失效，再开始本次加载。
     this.stop();
     this.stopTest(true);
     const sequence = this.loadSequence;
-    this.autoPlay = request.autoPlay;
-    this.sessionId = request.sessionId;
-    this.ordinal = request.ordinal;
-    this.lastProgressSecond = -1;
-    this.audio.playbackRate = request.playbackRate;
-    this.audio.volume = request.volume;
-    // 用 cacheKey 向后台读 Blob；JSON 消息不携带 Base64。
-    const record = await db.audioCache.get(request.cacheKey);
-    if (sequence !== this.loadSequence) {
-      throw new DOMException("加载已被更新", "AbortError");
-    }
-    if (!record) throw new AppError("AUDIO_CACHE_MISS", "待播放音频缓存不存在");
+    try {
+      this.autoPlay = request.autoPlay;
+      this.sessionId = request.sessionId;
+      this.ordinal = request.ordinal;
+      this.lastProgressSecond = -1;
+      this.audio.playbackRate = request.playbackRate;
+      this.audio.volume = request.volume;
+      // 用 cacheKey 向后台读 Blob；JSON 消息不携带 Base64。
+      const record = await db.audioCache.get(request.cacheKey);
+      if (token !== this.playToken || sequence !== this.loadSequence) return false;
+      if (!record) throw new AppError("AUDIO_CACHE_MISS", "待播放音频缓存不存在");
 
-    this.objectUrl = URL.createObjectURL(record.blob);
-    this.audio.src = this.objectUrl;
-    if (request.offsetMs !== undefined && Number.isFinite(request.offsetMs)) {
-      this.audio.currentTime = Math.max(0, request.offsetMs / 1000);
+      this.objectUrl = URL.createObjectURL(record.blob);
+      this.audio.src = this.objectUrl;
+      if (request.offsetMs !== undefined && Number.isFinite(request.offsetMs)) {
+        this.audio.currentTime = Math.max(0, request.offsetMs / 1000);
+      }
+      if (this.autoPlay) await this.audio.play();
+      else this.audio.pause();
+      return token === this.playToken && sequence === this.loadSequence;
+    } catch (error) {
+      // 被新 play/stop 取代时，播放被中止属于预期，不应把新会话标成失败。
+      if (token !== this.playToken || sequence !== this.loadSequence) return false;
+      if (this.sessionId === request.sessionId && this.ordinal === request.ordinal) {
+        void this.emit("error", toUserMessage(error));
+      }
+      return false;
     }
-    if (this.autoPlay) await this.audio.play();
-    else this.audio.pause();
-    if (sequence !== this.loadSequence) throw new DOMException("加载已被更新", "AbortError");
   }
 
   /** HTMLMediaElement 的 error.message 通常为空，按 MediaError.code 给出可操作提示。 */

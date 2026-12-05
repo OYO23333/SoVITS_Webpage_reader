@@ -5,15 +5,7 @@ import { STATUS_LABELS } from "@/components/player/PlaybackStatus";
 import { toUserMessage } from "@/utils/error-messages";
 import type { PlaybackProgress } from "@/types/playback";
 import OptionsPanel from "@/components/provider/OptionsPanel";
-import {
-  ArrowIcon,
-  CloseIcon,
-  PlayIcon,
-  ReadIcon,
-  SettingsIcon,
-  StopIcon,
-  VolumeIcon,
-} from "./icons";
+import { ArrowIcon, CloseIcon, PlayIcon, ReadIcon, StopIcon } from "./icons";
 import "./floating-panel.css";
 
 export type FloatingPanelTab = "player" | "settings";
@@ -34,7 +26,19 @@ export function FloatingReadingPanel({
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(true);
   const [error, setError] = useState("");
-  const [position, setPosition] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const onVisibility = (event: Event) => {
+      const detail = (event as CustomEvent<boolean>).detail;
+      if (typeof detail === "boolean") setVisible(detail);
+    };
+    document.addEventListener("reader:visibility", onVisibility);
+    return () => document.removeEventListener("reader:visibility", onVisibility);
+  }, []);
+  const [position, setPosition] = useState<{ x: number | null; y: number | null }>({
+    x: null,
+    y: null,
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     id: number;
@@ -68,7 +72,8 @@ export function FloatingReadingPanel({
 
   function startDrag(event: PointerEvent<HTMLButtonElement>): void {
     const rect = rootRef.current?.getBoundingClientRect();
-    if (!rect || event.button !== 0) return;
+    // 只响应主键/触摸；部分环境不提供 button（undefined），不能因此拒绝拖动。
+    if (!rect || event.button > 0) return;
     drag.current = {
       id: event.pointerId,
       x: rect.left,
@@ -100,40 +105,25 @@ export function FloatingReadingPanel({
     drag.current = null;
   }
 
+  function togglePanel(): void {
+    // 浏览器在 pointerup 后才触发 click，此时 drag.current 已清空；
+    // 只消费本次拖拽产生的 click，不能把标志永久留到下一次点击。
+    if (draggedRef.current) {
+      draggedRef.current = false;
+      return;
+    }
+    setOpen((value) => !value);
+  }
+
   if (!visible) return null;
+
   return (
     <div
       ref={rootRef}
-      className={`reader-floating ${open ? "reader-floating--open" : ""} ${position.x ? "reader-floating--moved" : ""}`}
-      style={position.x ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
+      className={`reader-floating ${open ? "reader-floating--open" : ""} ${position.x !== null ? "reader-floating--moved" : ""}`}
+      style={position.x !== null ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
       data-gpt-sovits-overlay="true"
     >
-      <div className="reader-floating__satellites">
-        <button
-          className="reader-floating__satellite"
-          type="button"
-          title="声音设置"
-          aria-label="声音设置"
-          onClick={() => {
-            setTab("settings");
-            setOpen(true);
-          }}
-        >
-          <SettingsIcon />
-        </button>
-        <button
-          className="reader-floating__satellite reader-floating__satellite--secondary"
-          type="button"
-          title="朗读控制"
-          aria-label="朗读控制"
-          onClick={() => {
-            setTab("player");
-            setOpen(true);
-          }}
-        >
-          <VolumeIcon />
-        </button>
-      </div>
       <button
         className="reader-floating__icon"
         type="button"
@@ -143,13 +133,7 @@ export function FloatingReadingPanel({
         onPointerMove={moveDrag}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onClick={() => {
-          if (draggedRef.current) {
-            draggedRef.current = false;
-            return;
-          }
-          setOpen((value) => !value);
-        }}
+        onClick={togglePanel}
       >
         <ReadIcon />
         <span
@@ -198,7 +182,7 @@ export function FloatingReadingPanel({
           </header>
           <div className="reader-floating__body">
             {tab === "settings" ? (
-              <OptionsPanel />
+              <OptionsPanel embedded />
             ) : (
               <div className="reader-floating__player">
                 <div className="reader-floating__eyebrow">正在阅读</div>
@@ -271,7 +255,15 @@ export function FloatingReadingPanel({
           </div>
           <footer className="reader-floating__footer">
             <span>本地语音 · GPT-SoVITS</span>
-            <button type="button" onClick={() => setVisible(false)}>
+            <button
+              type="button"
+              onClick={() => {
+                setVisible(false);
+                document
+                  .getElementById("gpt-sovits-reader-overlay")
+                  ?.style.setProperty("display", "none");
+              }}
+            >
               隐藏
             </button>
           </footer>

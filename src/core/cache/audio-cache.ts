@@ -19,6 +19,28 @@ export async function getCachedAudio(cacheKey: string): Promise<SynthesizeResult
   });
 }
 
+const removedCacheKeys = new Set<string>();
+let cacheGeneration = 0;
+
+export function getCacheGeneration(): number {
+  return cacheGeneration;
+}
+
+/** 空缓存时 activeCacheKey 尚可能未更新，清空代次仍可阻断所有旧播放实例。 */
+export function wasCacheGenerationCleared(generation: number): boolean {
+  return generation < cacheGeneration;
+}
+
+export function wasCacheDeleted(cacheKey: string): boolean {
+  return removedCacheKeys.has(cacheKey);
+}
+
+/** 单测关闭并重建数据库时同步清除进程内删除标记。 */
+export function resetCacheDeletionMarkers(): void {
+  removedCacheKeys.clear();
+  cacheGeneration = 0;
+}
+
 export async function putCachedAudio(record: AudioCacheRecord): Promise<void> {
   await db.transaction("rw", [db.audioCache, db.audioCacheMeta], async () => {
     await db.audioCache.put(record);
@@ -27,11 +49,15 @@ export async function putCachedAudio(record: AudioCacheRecord): Promise<void> {
       byteSize: record.byteSize,
       lastUsedAt: record.lastUsedAt,
     });
+    // 重新写入与清除标记原子完成，覆盖同一键的在途删除不会撤销新缓存。
+    removedCacheKeys.delete(record.cacheKey);
   });
 }
 
 export async function deleteCachedAudio(cacheKey: string): Promise<void> {
   await db.transaction("rw", [db.audioCache, db.audioCacheMeta], async () => {
+    removedCacheKeys.add(cacheKey);
+    cacheGeneration += 1;
     await db.audioCache.delete(cacheKey);
     await db.audioCacheMeta.delete(cacheKey);
   });
@@ -39,6 +65,10 @@ export async function deleteCachedAudio(cacheKey: string): Promise<void> {
 
 export async function clearAudioCache(): Promise<void> {
   await db.transaction("rw", [db.audioCache, db.audioCacheMeta], async () => {
+    cacheGeneration += 1;
+    for (const key of await db.audioCache.toCollection().primaryKeys()) {
+      removedCacheKeys.add(key);
+    }
     await db.audioCache.clear();
     await db.audioCacheMeta.clear();
   });
@@ -48,9 +78,9 @@ export async function getCacheUsage(): Promise<number> {
   return (await db.audioCacheMeta.toArray()).reduce((sum, item) => sum + item.byteSize, 0);
 }
 
-/** 仅供恢复播放判断，不把音频 Blob 读入 Service Worker 内存。 */
+/** 只查轻量元数据表，不把音频 Blob 读入 Service Worker 内存。 */
 export async function hasCachedAudio(cacheKey: string): Promise<boolean> {
-  return (await db.audioCache.get(cacheKey)) !== undefined;
+  return (await db.audioCacheMeta.get(cacheKey)) !== undefined;
 }
 
 export { sha256 };

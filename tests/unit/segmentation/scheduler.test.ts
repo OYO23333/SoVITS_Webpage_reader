@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SerialScheduler } from "@/core/queue/synthesis-scheduler";
-import { SessionRegistry } from "@/core/queue/cancellation";
+import { SessionRegistry } from "@/core/queue/session-registry";
 import { getPrefetchOrdinals } from "@/core/queue/prefetch-policy";
 
 describe("合成队列", () => {

@@ -24,15 +24,9 @@ export async function saveConfiguration(
     await db.providers.put(provider);
     await db.voicePresets.put(preset);
   });
-  await enqueueSettingsWrite(async () => {
-    const settings = await getSettings();
-    await chrome.storage.local.set({
-      settings: {
-        ...settings,
-        activeProviderId: provider.id,
-        activeVoicePresetId: preset.id,
-      },
-    });
+  await updateSettings({
+    activeProviderId: provider.id,
+    activeVoicePresetId: preset.id,
   });
 }
 

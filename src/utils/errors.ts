@@ -15,8 +15,15 @@ export function errorMessage(error: unknown): string {
   return String(error);
 }
 
+const SECRET_PATTERN =
+  /\b(bearer\s+)[^\s,;]+|((?:token|api[_-]?key|password|secret)\s*[:=]\s*)["']?[^\s,;'"]+/gi;
+
+/** 日志只保留单行、截断且脱敏的摘要；完整正文和凭据不进入控制台。 */
 export function toErrorSummary(error: unknown): string {
   return errorMessage(error)
+    .replace(SECRET_PATTERN, (_match, bearer: string | undefined, key: string | undefined) =>
+      bearer ? `${bearer}[REDACTED]` : `${key}[REDACTED]`,
+    )
     .replace(/[\r\n]+/g, " ")
     .slice(0, 300);
 }

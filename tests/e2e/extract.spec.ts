@@ -57,6 +57,30 @@ test.describe("网页正文提取", () => {
     expect(result.data?.title).toBe("提取测试文章");
   });
 
+  test("注入后浮层不遮挡网页点击", async ({ workbench, context }) => {
+    await seedProviderConfig(workbench);
+    const page = await context.newPage();
+    await page.route("http://127.0.0.1:19881/overlay-test", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: `<!doctype html><html lang="zh-CN"><body>
+          <article><h1>浮层点击测试</h1><p>正文段落用于确认内容脚本可以注入。</p></article>
+          <button id="under-overlay" onclick="this.textContent='已点击'">页面按钮</button>
+        </body></html>`,
+      }),
+    );
+    await page.goto("http://127.0.0.1:19881/overlay-test");
+    await workbench.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: "http://127.0.0.1:19881/overlay-test" });
+      if (!tab?.id) throw new Error("找不到标签页");
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["reader.js"] });
+    });
+    await expect(page.locator("#gpt-sovits-reader-overlay")).toHaveCount(1);
+    await page.getByRole("button", { name: "页面按钮" }).click();
+    await expect(page.getByRole("button", { name: "已点击" })).toBeVisible();
+  });
+
   test("选区优先于全文提取", async ({ workbench, context }) => {
     await seedProviderConfig(workbench);
 

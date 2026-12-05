@@ -19,32 +19,14 @@ vi.mock("@/storage/repositories/history-repository", () => ({
 import { saveConfiguration, updateSettings } from "@/services/settings-service";
 
 describe("设置写入", () => {
-  let firstReadStarted: Promise<void>;
-  let notifyFirstRead: () => void;
-  let releaseFirstRead: () => void;
   let stored: Record<string, unknown>;
 
   beforeEach(() => {
     stored = {};
-    releaseFirstRead = () => undefined;
-    firstReadStarted = new Promise<void>((resolve) => {
-      notifyFirstRead = resolve;
-    });
-    let reads = 0;
     vi.stubGlobal("chrome", {
       storage: {
         local: {
-          get: () => {
-            reads++;
-            const snapshot = { ...stored };
-            if (reads === 1) {
-              notifyFirstRead();
-              return new Promise((resolve) => {
-                releaseFirstRead = () => resolve({ settings: snapshot });
-              });
-            }
-            return Promise.resolve({ settings: snapshot });
-          },
+          get: () => Promise.resolve({ settings: { ...stored } }),
           set: ({ settings }: { settings: Record<string, unknown> }) => {
             stored = { ...settings };
             return Promise.resolve();
@@ -54,11 +36,31 @@ describe("设置写入", () => {
     });
   });
 
-  it("配置保存不会覆盖等待期间写入的历史条数", async () => {
+  it("配置保存不会覆盖先完成的历史条数更新", async () => {
+    await updateSettings({ historyLimit: 7 });
+    await saveConfiguration({ ...DEFAULT_PROVIDER }, { ...DEFAULT_PRESET });
+    expect(stored).toMatchObject({
+      ...DEFAULT_SETTINGS,
+      activeProviderId: DEFAULT_PROVIDER.id,
+      activeVoicePresetId: DEFAULT_PRESET.id,
+      historyLimit: 7,
+    });
+  });
+
+  it("历史条数更新不会覆盖先保存的当前服务与角色", async () => {
+    await saveConfiguration({ ...DEFAULT_PROVIDER }, { ...DEFAULT_PRESET });
+    await updateSettings({ historyLimit: 7 });
+    expect(stored).toMatchObject({
+      ...DEFAULT_SETTINGS,
+      activeProviderId: DEFAULT_PROVIDER.id,
+      activeVoicePresetId: DEFAULT_PRESET.id,
+      historyLimit: 7,
+    });
+  });
+
+  it("配置保存与历史条数更新同时到达时保留两项修改", async () => {
     const saving = saveConfiguration({ ...DEFAULT_PROVIDER }, { ...DEFAULT_PRESET });
-    await firstReadStarted;
     const updating = updateSettings({ historyLimit: 7 });
-    releaseFirstRead();
     await Promise.all([saving, updating]);
     expect(stored).toMatchObject({
       ...DEFAULT_SETTINGS,

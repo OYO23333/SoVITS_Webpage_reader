@@ -40,6 +40,10 @@ export const test = base.extend<{
   extensionId: string;
   /** 已 seed mock TTS 配置的工作台页面。 */
   workbench: Awaited<ReturnType<BrowserContext["newPage"]>>;
+  /** 可选地通过 CDP 关闭真实 Offscreen 文档；返回 false 时保留人工验收。 */
+  offscreen: {
+    close: () => Promise<boolean>;
+  };
   mockState: () => Promise<MockState>;
 }>({
   // 每个测试独占一个临时 Chrome profile，避免 IndexedDB / SW 状态串扰。
@@ -81,6 +85,21 @@ export const test = base.extend<{
     await page.close();
   },
 
+  offscreen: async ({ context, extensionId }, use) => {
+    await use({
+      async close() {
+        const cdp = await context.newCDPSession(context.pages()[0]!);
+        const { targetInfos } = await cdp.send("Target.getTargets");
+        const target = targetInfos.find(
+          (item) => item.url === `chrome-extension://${extensionId}/offscreen.html`,
+        );
+        if (!target) return false;
+        await cdp.send("Target.closeTarget", { targetId: target.targetId });
+        return true;
+      },
+    });
+  },
+
   mockState: async ({}, use) => {
     await use(async () => {
       const response = await fetch(`${MOCK_TTS_BASE_URL.replace(/\/v1$/, "")}/__state`);
@@ -96,6 +115,43 @@ export interface MockState {
   voiceRequests: number;
   speechRequests: number;
   lastSpeechBody?: string;
+  pauseSpeech: boolean;
+  speechDelayMs: number;
+  speechRequestsStarted: number;
+}
+
+/** 只用于测试诊断，精确卡住一条 TTS 请求以验证停止与新启动。 */
+export async function setMockTts(options: {
+  pauseSpeech?: boolean;
+  speechDelayMs?: number;
+}): Promise<void> {
+  const response = await fetch(`${MOCK_TTS_BASE_URL.replace(/\/v1$/, "")}/__control`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(options),
+  });
+  if (!response.ok) throw new Error(`mock TTS 控制失败: HTTP ${response.status}`);
+}
+
+/** 通过真实后台消息执行设置、缓存与播放控制，避免绕过待验收的消息链。 */
+export async function sendExtensionMessage<T>(
+  page: Awaited<ReturnType<BrowserContext["newPage"]>>,
+  type: string,
+  payload?: unknown,
+): Promise<T> {
+  const result = await page.evaluate(
+    async ({ messageType, messagePayload }) => {
+      return (await chrome.runtime.sendMessage({
+        protocolVersion: 1,
+        type: messageType,
+        requestId: crypto.randomUUID(),
+        payload: messagePayload,
+      })) as { ok: boolean; data?: T; error?: string };
+    },
+    { messageType: type, messagePayload: payload },
+  );
+  if (!result?.ok) throw new Error(`${type} 失败: ${result?.error ?? "无响应"}`);
+  return result.data as T;
 }
 
 /**

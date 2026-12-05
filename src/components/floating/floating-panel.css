@@ -1,4 +1,5 @@
 .reader-floating {
+  position: fixed;
   pointer-events: auto;
   right: 24px;
   bottom: 92px;
@@ -67,47 +68,6 @@
 }
 .reader-floating__status-dot[data-playing="true"] {
   background: #d5e780;
-}
-.reader-floating__satellites {
-  position: absolute;
-  right: 52px;
-  bottom: 55px;
-  display: grid;
-  gap: 10px;
-  justify-items: end;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(9px, 9px) scale(0.8);
-  transition:
-    opacity 160ms ease,
-    transform 160ms ease;
-}
-.reader-floating--open .reader-floating__satellites,
-.reader-floating:hover .reader-floating__satellites,
-.reader-floating:focus-within .reader-floating__satellites {
-  pointer-events: auto;
-  opacity: 1;
-  transform: translate(0, 0) scale(1);
-}
-.reader-floating__satellite {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: #708d60;
-  color: #fff;
-  box-shadow: 0 5px 14px #3e542d26;
-}
-.reader-floating__satellite--secondary {
-  width: 30px;
-  height: 30px;
-  margin-right: -27px;
-  background: #9caf8e;
-}
-.reader-floating__satellite:hover {
-  background: #567544;
 }
 .reader-floating__panel {
   position: absolute;

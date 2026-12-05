@@ -110,7 +110,7 @@ export default function App() {
       await loadArticle(item.articleId);
       await sendMessage("playback/start", {
         articleId: item.articleId,
-        startOrdinal: item.currentOrdinal,
+        startOrdinal: item.status === "completed" ? 0 : item.currentOrdinal,
       });
     });
   }
@@ -182,6 +182,9 @@ export default function App() {
                   setTitle("");
                   setText("");
                   setSegments([]);
+                  setSourceUrl("");
+                  setSourceType("manual");
+                  setTabId(undefined);
                 }}
               >
                 新建正文
@@ -205,11 +208,13 @@ export default function App() {
                   onTitleChange={(value) => {
                     setTitle(value);
                     setArticleId("");
+                    setSegments([]);
                     setTabId(undefined);
                   }}
                   onTextChange={(value) => {
                     setText(value);
                     setArticleId("");
+                    setSegments([]);
                     setTabId(undefined);
                     setSourceType("manual");
                   }}
@@ -219,22 +224,27 @@ export default function App() {
                 <SegmentList
                   segments={segments}
                   currentOrdinal={progress.currentOrdinal}
-                  onSeek={(ordinal) =>
+                  onSeek={(ordinal) => {
+                    if (!articleId) return;
                     void withBusy(async () => {
                       await sendMessage("playback/start", {
                         articleId,
                         startOrdinal: ordinal,
                         ...(tabId !== undefined ? { tabId } : {}),
                       });
-                    })
-                  }
+                    });
+                  }}
                 />
               </section>
             </div>
           </>
         )}
         {tab === "history" && (
-          <HistoryPanel onOpenArticle={openArticle} onOpenSegment={openSegment} />
+          <HistoryPanel
+            refreshKey={`${progress.articleId ?? ""}:${progress.currentOrdinal}:${progress.status}`}
+            onOpenArticle={openArticle}
+            onOpenSegment={openSegment}
+          />
         )}
         {tab === "settings" && (
           <div className="workbench__card">

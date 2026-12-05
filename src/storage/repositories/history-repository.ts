@@ -83,8 +83,19 @@ export async function applyHistoryLimit(limit: number): Promise<void> {
   const safeLimit = clampHistoryLimit(limit);
   await db.transaction("rw", [db.segmentHistory, db.playbackStates], async () => {
     await trimSegmentHistory(safeLimit);
+    const states = await db.playbackStates.toArray();
+    // 重新开启历史时只恢复最近 N 篇；0 继续隐藏全部。
+    const visible = safeLimit
+      ? new Set(
+          states
+            .filter((state) => state.sessionId)
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .slice(0, safeLimit)
+            .map((state) => state.articleId),
+        )
+      : new Set<string>();
     await db.playbackStates.toCollection().modify((state) => {
-      state.historyHidden = safeLimit === 0;
+      state.historyHidden = !visible.has(state.articleId);
     });
   });
 }

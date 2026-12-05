@@ -8,9 +8,11 @@ import { isHistoryEnabled } from "@/core/history/history-policy";
 export function HistoryPanel({
   onOpenArticle,
   onOpenSegment,
+  refreshKey = "",
 }: {
   onOpenArticle: (item: ArticleHistoryItem) => void;
   onOpenSegment: (item: SegmentHistoryItem) => void;
+  refreshKey?: string;
 }) {
   const [articles, setArticles] = useState<ArticleHistoryItem[]>([]);
   const [segments, setSegments] = useState<SegmentHistoryItem[]>([]);
@@ -40,7 +42,7 @@ export function HistoryPanel({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   if (!enabled) return <p className="reader-empty">历史记录已关闭。</p>;
   if (error) return <p className="reader-error">{error}</p>;

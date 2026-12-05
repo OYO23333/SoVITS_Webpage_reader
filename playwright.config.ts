@@ -17,6 +17,8 @@ export const E2E_MOCK_PORT = Number(process.env.E2E_MOCK_PORT ?? 19881);
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // 在测试进程启动前完成 build + 生成带 mock TTS 权限的扩展副本。
+  globalSetup: "./tests/e2e/global-setup.ts",
   testMatch: "**/*.spec.ts",
   fullyParallel: false,
   workers: 1,

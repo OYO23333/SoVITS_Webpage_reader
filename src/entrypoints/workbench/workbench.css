@@ -1,4 +1,6 @@
 .workbench {
+  max-width: none;
+  width: 100%;
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
   min-height: 100vh;

@@ -2,6 +2,7 @@ import { test, expect } from "./fixtures";
 import {
   createArticle,
   seedProviderConfig,
+  sendExtensionMessage,
   startPlayback,
   waitForPlaybackStatus,
 } from "./fixtures";
@@ -32,6 +33,14 @@ test.describe("设置页", () => {
     await address.fill("http://127.0.0.1:19999/v1");
     // changeBaseUrl 会清空 voiceId；这里只验证界面不再显示旧角色。
     await expect(options.getByLabel("角色")).not.toHaveValue("e2e-voice");
+    await options.getByRole("button", { name: "保存配置" }).click();
+    await expect(options.getByRole("status")).toContainText(
+      "请先点击“读取角色”，选择一个 Fabric 角色",
+    );
+    await options.getByRole("button", { name: "试听" }).click();
+    await expect(options.getByRole("status")).toContainText(
+      "请先点击“读取角色”，选择一个 Fabric 角色",
+    );
   });
 
   test("清空音频缓存后用量归零", async ({ workbench, extensionId, context }) => {
@@ -67,5 +76,47 @@ test.describe("设置页", () => {
       return (result.settings as { historyLimit?: number } | undefined)?.historyLimit;
     });
     expect(stored).toBe(5);
+  });
+
+  test("非法服务地址被拒绝且原配置保持有效", async ({ workbench, extensionId, context }) => {
+    await seedProviderConfig(workbench);
+    const options = await context.newPage();
+    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    for (const url of ["http://user:password@127.0.0.1:19881/v1", "ftp://example.com/v1"]) {
+      await options.getByLabel("服务地址").fill(url);
+      await options.getByRole("button", { name: "保存配置" }).click();
+      await expect(options.getByRole("status")).toContainText("服务地址");
+      const state = await options.evaluate(async () => {
+        return chrome.storage.local.get("settings");
+      });
+      expect(state.settings.activeProviderId).toBe("e2e-provider");
+      expect(state.settings.activeVoicePresetId).toBe("e2e-preset");
+    }
+  });
+
+  test("历史关闭再开启只恢复最近文章，已删除句子不复活", async ({ workbench }) => {
+    await seedProviderConfig(workbench);
+    const { articleId } = await createArticle(workbench, "历史关闭再开启后仍可从正文重新合成。");
+    await startPlayback(workbench, articleId);
+    await waitForPlaybackStatus(workbench, ["playing"]);
+    await sendExtensionMessage(workbench, "playback/control", { action: "stop" });
+    await workbench.getByRole("button", { name: "朗读历史" }).click();
+    await expect(workbench.getByText("E2E 测试文章").first()).toBeVisible();
+    await workbench.getByRole("button", { name: "声音设置" }).click();
+    const limit = workbench.getByLabel("历史记录条数（0–50）");
+    await limit.fill("0");
+    await limit.blur();
+    await expect(workbench.getByRole("status")).toContainText("历史记录已关闭");
+    await workbench.getByRole("button", { name: "朗读历史" }).click();
+    await expect(workbench.getByText("历史记录已关闭。")).toBeVisible();
+    await workbench.getByRole("button", { name: "声音设置" }).click();
+    await limit.fill("5");
+    await limit.blur();
+    await expect(workbench.getByRole("status")).toContainText("历史记录保留 5 条");
+    await workbench.getByRole("button", { name: "朗读历史" }).click();
+    await expect(workbench.getByText("E2E 测试文章").first()).toBeVisible();
+    await expect(workbench.getByText("有音频")).toHaveCount(0);
+    await startPlayback(workbench, articleId);
+    await waitForPlaybackStatus(workbench, ["playing"]);
   });
 });

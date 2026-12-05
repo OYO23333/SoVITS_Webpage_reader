@@ -16,6 +16,7 @@ export interface PlaybackProgress {
   articleTitle?: string;
   currentText?: string;
   sessionId?: string;
+  tabId?: number;
   currentOrdinal: number;
   totalSegments: number;
   segmentOffsetMs: number;
@@ -31,6 +32,7 @@ export interface PlaybackStartRequest {
 }
 
 export interface PlaybackSnapshot {
+  /** 取消或尚无会话时为空字符串。 */
   sessionId: string;
   articleId: string;
   currentOrdinal: number;

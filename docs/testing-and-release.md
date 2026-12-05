@@ -52,22 +52,29 @@ pnpm release:package                        # 打包 + 校验发布物
 
 ## 已覆盖的 E2E 场景
 
-| 场景                           | 文件                 | 断言要点                                    |
-| ------------------------------ | -------------------- | ------------------------------------------- |
-| 工作台打开、Popup/Options 入口 | `workbench.spec.ts`  | 页面标题、按钮可见、禁用态                  |
-| 手动正文保存与分句             | `workbench.spec.ts`  | 分句列表渲染、标题回显、内容完整            |
-| mock 合成进入 playing          | `workbench.spec.ts`  | 状态转换、mock 请求体、缓存写入             |
-| 暂停/继续/停止                 | `playback.spec.ts`   | 状态机转换、停止后不回弹                    |
-| 下一句推进                     | `playback.spec.ts`   | `currentOrdinal` 推进                       |
-| 缓存命中不重复合成             | `playback.spec.ts`   | speech 请求数在第二轮不增长                 |
-| 服务不可达进入 error           | `playback.spec.ts`   | 错误状态与可见提示                          |
-| 设置页配置回显                 | `options.spec.ts`    | 地址、预设名从 Dexie 读出                   |
-| 修改地址清空角色               | `options.spec.ts`    | `changeBaseUrl` 的失效逻辑                  |
-| 清空缓存                       | `options.spec.ts`    | 用量归零、状态提示                          |
-| 历史上限写回                   | `options.spec.ts`    | `chrome.storage.local` 回读                 |
-| SW 休眠后恢复暂停会话          | `cold-start.spec.ts` | `chrome.storage.session` 恢复同一 articleId |
-| 真实页面正文提取               | `extract.spec.ts`    | Readability 输出包含各段落                  |
-| 选区优先于全文                 | `extract.spec.ts`    | `sourceType: "selection"`、文本范围正确     |
+| 场景                           | 文件                 | 断言要点                                  |
+| ------------------------------ | -------------------- | ----------------------------------------- |
+| 工作台打开、Popup/Options 入口 | `workbench.spec.ts`  | 页面标题、按钮可见、禁用态                |
+| 手动正文保存与分句             | `workbench.spec.ts`  | 分句列表渲染、标题回显、内容完整          |
+| mock 合成进入 playing          | `workbench.spec.ts`  | 状态转换、mock 请求体、缓存写入           |
+| 暂停/继续/停止                 | `playback.spec.ts`   | 状态机转换、停止后不回弹                  |
+| 下一句推进                     | `playback.spec.ts`   | `currentOrdinal` 推进                     |
+| 缓存命中不重复合成             | `playback.spec.ts`   | speech 请求数在第二轮不增长               |
+| 服务不可达进入 error           | `playback.spec.ts`   | 错误状态与可见提示                        |
+| 设置页配置回显                 | `options.spec.ts`    | 地址、预设名从 Dexie 读出                 |
+| 修改地址清空角色               | `options.spec.ts`    | `changeBaseUrl` 的失效逻辑                |
+| 清空缓存                       | `options.spec.ts`    | 用量归零、状态提示                        |
+| 历史上限写回                   | `options.spec.ts`    | `chrome.storage.local` 回读               |
+| 非法服务地址拒绝               | `options.spec.ts`    | ftp/带账号密码地址不落库                  |
+| 历史关闭再开启                 | `options.spec.ts`    | 最近文章恢复、已删句子不复活              |
+| SW 休眠后继续并恢复偏移        | `cold-start.spec.ts` | 停止 SW 后 resume，`segmentOffsetMs` 前进 |
+| 合成挂起时停止并重新朗读       | `playback.spec.ts`   | 旧请求不阻塞新会话，最终 playing          |
+| 历史 0 + 清缓存后重合成        | `playback.spec.ts`   | 保留 articleId 直接重新合成               |
+| 播放中清缓存后恢复             | `playback.spec.ts`   | 不无声 resume，重新合成并新增请求         |
+| 真实 Offscreen 关闭后继续      | `playback.spec.ts`   | 重建 Offscreen 并从原句播放               |
+| 真实页面正文提取               | `extract.spec.ts`    | Readability 输出包含各段落                |
+| 浮层不遮挡页面点击             | `extract.spec.ts`    | 注入后页面按钮仍可点击                    |
+| 选区优先于全文                 | `extract.spec.ts`    | `sourceType: "selection"`、文本范围正确   |
 
 ## 覆盖的边界
 
@@ -75,7 +82,8 @@ pnpm release:package                        # 打包 + 校验发布物
 
 - 扩展页面（workbench/popup/options）的独立加载与交互
 - 真实 Chromium 中的消息路由、Offscreen 音频、IndexedDB 读写
-- SW 休眠后的会话恢复
+- SW 休眠后的会话恢复与句内偏移
+- Offscreen 被真实关闭后的重建
 - 真实网页的正文提取与选区提取
 
 **不能自动做**（保留人工验收）：
@@ -140,15 +148,11 @@ Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `SHA256SUMS`。
 
 `package.json.version` 是唯一来源。`wxt.config.ts` 的 `manifest.version` 已删除，WXT 自动回退到 `package.json`。不要在 `wxt.config.ts` 里再写死版本号。
 
-### 图标缺口
+### 图标与商店物料
 
-当前 manifest 没有 `icons` 字段，Chrome 使用默认拼图图标。**上架 Chrome Web Store 前必须补**：
+`public/icons/icon-16.png`、`icon-48.png`、`icon-128.png` 已生成并接入 manifest 的 `icons` 与 `action.default_icon`。`verify-package.mjs` 会检查三张 PNG 是否在 ZIP 内、PNG 签名和 IHDR 尺寸是否匹配。
 
-- `public/icons/icon-16.png`、`icon-48.png`、`icon-128.png`
-- manifest 的 `icons` 与 `action.default_icon`
-- 商店用 128×128 PNG
-
-补齐后 `verify-package.mjs` 会自动检查图标文件是否在 ZIP 内。
+商店上架仍需单独准备截图、权限说明和发布文案；图标本身已不再是阻塞项。
 
 ## 已知问题与排障
 
@@ -162,11 +166,11 @@ Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `SHA256SUMS`。
 
 ## 覆盖率基线
 
-当前（2026-12-05）：
+当前（2026-12-06）：
 
-- 单元测试：51 项通过
-- E2E：14 项通过
-- 覆盖率（core/providers/storage）：62.11% 语句、64.46% 分支、66.37% 函数
+- 单元测试：86 项通过
+- E2E：21 项通过
+- 覆盖率（core/providers/storage）：70.57% 语句、72.59% 分支、74.59% 函数
 
 覆盖率门槛设在 60/55/60（lines/branches/functions），在新增测试后逐步提高。不追求 100%，优先保证核心状态机、Provider 解析、缓存键计算的覆盖。
 
@@ -175,4 +179,4 @@ Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `SHA256SUMS`。
 - 补消息协议的集成测试（`tests/integration/`）：offscreen 专属路由、错误信封
 - 真实 Fabric 的完整链路人工验收清单
 - Windows Chrome 与 CI Chromium 的行为差异记录
-- Chrome Web Store 发布材料（图标、截图、权限说明）
+- Chrome Web Store 发布材料（截图、权限说明、发布文案；图标已补齐）

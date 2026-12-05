@@ -64,7 +64,10 @@ export async function synthesizeSegment(
     : await getActiveConfiguration();
   const { cacheKey, requestFingerprint } = await createCacheKey(provider, preset, text);
   const cached = await getCachedAudio(cacheKey);
-  if (cached) return { cacheKey, cached: true };
+  if (cached) {
+    retainSessionCacheKeys(context?.playbackSessionId, [cacheKey]);
+    return { cacheKey, cached: true };
+  }
 
   const startedAt = Date.now();
   const job =
@@ -112,7 +115,6 @@ export async function synthesizeSegment(
     }
     retainSessionCacheKeys(context?.playbackSessionId, [cacheKey]);
     evictInBackground();
-    return { cacheKey, cached: false };
     return { cacheKey, cached: false };
   } catch (error) {
     if (job) {

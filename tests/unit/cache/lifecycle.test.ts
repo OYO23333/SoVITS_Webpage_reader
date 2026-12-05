@@ -1,10 +1,20 @@
 import "fake-indexeddb/auto";
 import Dexie from "dexie";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/storage/db";
-import { getCachedAudio, putCachedAudio } from "@/core/cache/audio-cache";
+import {
+  clearAudioCache,
+  getCachedAudio,
+  hasCachedAudio,
+  putCachedAudio,
+} from "@/core/cache/audio-cache";
 import { evictLeastRecentlyUsed } from "@/core/cache/eviction-policy";
-import { applyHistoryLimit } from "@/storage/repositories/history-repository";
+import {
+  applyHistoryLimit,
+  listArticleHistory,
+  listSegmentHistory,
+} from "@/storage/repositories/history-repository";
+import { getArticle, getSegments } from "@/storage/repositories/article-repository";
 import type { AudioCacheRecord } from "@/types/audio";
 
 function record(cacheKey: string, byteSize = 100, lastUsedAt = 1): AudioCacheRecord {
@@ -53,6 +63,14 @@ describe("缓存和历史生命周期", () => {
     expect(await db.audioCache.get("latest")).toBeUndefined();
   });
 
+  it("存在性检查只读元数据，不读取音频 Blob", async () => {
+    await putCachedAudio(record("meta-only"));
+    const getSpy = vi.spyOn(db.audioCache, "get");
+    await expect(hasCachedAudio("meta-only")).resolves.toBe(true);
+    expect(getSpy).not.toHaveBeenCalled();
+    getSpy.mockRestore();
+  });
+
   it("历史设为 0 立即裁剪，重开后旧句子不复活", async () => {
     await db.segmentHistory.bulkPut([
       {
@@ -79,6 +97,94 @@ describe("缓存和历史生命周期", () => {
     await applyHistoryLimit(0);
     expect(await db.segmentHistory.count()).toBe(0);
     await applyHistoryLimit(20);
+    expect(await db.segmentHistory.count()).toBe(0);
+  });
+
+  it("历史 0 和清空音频只清理对应记录，保留正文与分句供重新合成", async () => {
+    await db.articles.put({
+      id: "a",
+      title: "文章",
+      rawText: "第一句。",
+      sourceType: "manual",
+      contentHash: "a",
+      segmenterVersion: 1,
+      segmentCount: 1,
+      characterCount: 4,
+      createdAt: 1,
+      updatedAt: 1,
+      lastOpenedAt: 1,
+    });
+    await db.articleSegments.put({
+      id: "a-0",
+      articleId: "a",
+      ordinal: 0,
+      text: "第一句。",
+      normalizedText: "第一句。",
+      textHash: "a-0",
+      charStart: 0,
+      charEnd: 4,
+      createdAt: 1,
+    });
+    await db.segmentHistory.put({
+      id: "s:0:c",
+      articleId: "a",
+      articleTitle: "文章",
+      ordinal: 0,
+      text: "第一句。",
+      cacheKey: "c",
+      voicePresetId: "p",
+      playedAt: 1,
+    });
+    await putCachedAudio(record("c"));
+
+    await applyHistoryLimit(0);
+    await clearAudioCache();
+
+    expect(await listArticleHistory(20)).toHaveLength(0);
+    expect(await listSegmentHistory(20)).toHaveLength(0);
+    expect(await hasCachedAudio("c")).toBe(false);
+    expect((await getArticle("a"))?.rawText).toBe("第一句。");
+    expect(await getSegments("a")).toHaveLength(1);
+  });
+
+  it("历史 0 隐藏文章，恢复非零只恢复可见性，不复活句子", async () => {
+    await db.articles.put({
+      id: "a",
+      title: "文章",
+      rawText: "正文",
+      sourceType: "manual",
+      contentHash: "a",
+      segmenterVersion: 1,
+      segmentCount: 1,
+      characterCount: 2,
+      createdAt: 1,
+      updatedAt: 1,
+      lastOpenedAt: 1,
+    });
+    await db.playbackStates.put({
+      articleId: "a",
+      sessionId: "s",
+      currentOrdinal: 0,
+      segmentOffsetMs: 0,
+      status: "paused",
+      playbackRate: 1,
+      completed: false,
+      updatedAt: 1,
+    });
+    await db.segmentHistory.put({
+      id: "s:0:c",
+      articleId: "a",
+      articleTitle: "文章",
+      ordinal: 0,
+      text: "第一句",
+      cacheKey: "c",
+      voicePresetId: "p",
+      playedAt: 1,
+    });
+    await applyHistoryLimit(0);
+    expect(await listArticleHistory(20)).toHaveLength(0);
+    await applyHistoryLimit(10);
+    expect(await listArticleHistory(10)).toHaveLength(1);
     expect(await db.segmentHistory.count()).toBe(0);
   });
 });

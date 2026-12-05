@@ -10,12 +10,29 @@ export default defineUnlistedScript(() => {
   // 重复点击“提取当前网页”时会再次注入脚本，避免监听器累积。
   if (scope[READY_FLAG]) return;
   scope[READY_FLAG] = true;
-  void import("../components/reader/overlay").then(({ mountReaderOverlay }) => {
-    mountReaderOverlay();
-  });
+  const overlayReady = import("../components/floating/overlay");
+  void overlayReady
+    .then(({ mountReaderOverlay }) => {
+      mountReaderOverlay();
+    })
+    .catch((error) => {
+      console.error("[Reader] 悬浮控件加载失败", error);
+    });
 
   chrome.runtime.onMessage.addListener(
     (message: { type?: string; payload?: unknown }, _sender, sendResponse) => {
+      if (message.type === "reader:show-overlay" || message.type === "reader:hide-overlay") {
+        void overlayReady
+          .then(({ showReaderOverlay, hideReaderOverlay }) => {
+            if (message.type === "reader:show-overlay") showReaderOverlay();
+            else hideReaderOverlay();
+            sendResponse({ ok: true });
+          })
+          .catch((error) => {
+            sendResponse({ ok: false, error: String(error) });
+          });
+        return true;
+      }
       if (message.type === "reader:extract") {
         try {
           const selection = extractCurrentSelection();

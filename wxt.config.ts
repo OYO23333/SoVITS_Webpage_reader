@@ -22,11 +22,21 @@ export default defineConfig({
     // 版本号唯一来源是 package.json；WXT 会回退到 pkg.version。
     // 不要在这里再写死 version，否则发布时会出现 manifest 与 package 漂移。
     default_locale: "zh_CN",
+    icons: {
+      16: "icons/icon-16.png",
+      48: "icons/icon-48.png",
+      128: "icons/icon-128.png",
+    },
     permissions: ["storage", "activeTab", "scripting", "offscreen", "contextMenus"],
     optional_host_permissions: ["http://*/*", "https://*/*"],
     action: {
       default_title: "朗读当前网页",
       default_popup: "popup.html",
+      default_icon: {
+        16: "icons/icon-16.png",
+        48: "icons/icon-48.png",
+        128: "icons/icon-128.png",
+      },
     },
     options_page: "options.html",
     commands: {
