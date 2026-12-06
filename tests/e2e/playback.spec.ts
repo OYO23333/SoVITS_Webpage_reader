@@ -6,6 +6,7 @@ import {
   setMockTts,
   startPlayback,
   waitForPlaybackStatus,
+  waitForSpeechRequestsToSettle,
 } from "./fixtures";
 
 /**
@@ -51,8 +52,15 @@ test.describe("播放控制", () => {
     await waitForPlaybackStatus(workbench, ["playing"]);
 
     await workbench.getByTestId("player-next").click();
-    const state = await waitForPlaybackStatus(workbench, ["playing"]);
-    expect(state.currentOrdinal).toBeGreaterThanOrEqual(1);
+    // 点击瞬间状态仍是 playing/ordinal 0，必须等序号真正推进。
+    await expect
+      .poll(
+        async () =>
+          (await sendExtensionMessage<{ currentOrdinal: number }>(workbench, "playback/get"))
+            .currentOrdinal,
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThanOrEqual(1);
   });
 
   test("缓存命中时第二次启动不再新增 speech 请求", async ({ workbench, mockState }) => {
@@ -65,8 +73,7 @@ test.describe("播放控制", () => {
     await startPlayback(workbench, articleId, 0);
     await waitForPlaybackStatus(workbench, ["playing"]);
     // 预取会为后续分段并行合成，这里记录真实基线，不假设只有 1 次请求。
-    await workbench.waitForTimeout(1_500);
-    const baseline = (await mockState()).speechRequests;
+    const baseline = await waitForSpeechRequestsToSettle(workbench, mockState);
     expect(baseline).toBeGreaterThanOrEqual(1);
 
     await workbench.getByTestId("player-stop").click();
@@ -75,8 +82,7 @@ test.describe("播放控制", () => {
     // 同一篇、同一句，第二次启动应直接命中 audioCache，不再新增请求。
     await startPlayback(workbench, articleId, 0);
     await waitForPlaybackStatus(workbench, ["playing"]);
-    await workbench.waitForTimeout(800);
-    expect((await mockState()).speechRequests).toBe(baseline);
+    expect(await waitForSpeechRequestsToSettle(workbench, mockState)).toBe(baseline);
   });
 
   test("合成请求挂起时停止可恢复，重新提取朗读进入新会话", async ({ workbench, mockState }) => {
@@ -107,8 +113,7 @@ test.describe("播放控制", () => {
     await waitForPlaybackStatus(workbench, ["playing"]);
     await workbench.getByTestId("player-stop").click();
     await waitForPlaybackStatus(workbench, ["stopped"]);
-    await workbench.waitForTimeout(1_000);
-    const baseline = (await mockState()).speechRequests;
+    const baseline = await waitForSpeechRequestsToSettle(workbench, mockState);
 
     await workbench.getByRole("button", { name: "声音设置" }).click();
     await workbench.getByLabel("历史记录条数（0–50）").fill("0");

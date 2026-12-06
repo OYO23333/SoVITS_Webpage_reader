@@ -68,9 +68,11 @@ test.describe("阅读工作台 smoke", () => {
     await expect
       .poll(async () => (await mockState()).speechRequests, { timeout: 15_000 })
       .toBeGreaterThanOrEqual(1);
+    // 计数先于 lastSpeechBody 写入，必须等请求体出现后再断言内容。
+    await expect
+      .poll(async () => (await mockState()).lastSpeechBody ?? "", { timeout: 15_000 })
+      .toContain('"response_format":"wav"');
     const mock = await mockState();
-    expect(mock.speechRequests).toBeGreaterThanOrEqual(1);
-    expect(mock.lastSpeechBody).toContain('"response_format":"wav"');
     expect(mock.lastSpeechBody).toContain('"voice":"e2e-voice"');
     expect(mock.lastSpeechBody).not.toContain(MOCK_TTS_BASE_URL);
 

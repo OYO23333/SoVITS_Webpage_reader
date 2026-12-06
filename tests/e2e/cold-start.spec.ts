@@ -20,7 +20,17 @@ test("停止 Service Worker 后继续，从原句和偏移恢复", async ({
   );
   await startPlayback(workbench, articleId);
   await waitForPlaybackStatus(workbench, ["playing"]);
-  await workbench.waitForTimeout(300);
+  // 不固定等待时长：轮询到播放偏移真正大于 0 再暂停。
+  await expect
+    .poll(
+      async () =>
+        workbench.evaluate(async () => {
+          const result = await chrome.storage.session.get("reader:activePlayback");
+          return (result["reader:activePlayback"]?.segmentOffsetMs as number | undefined) ?? 0;
+        }),
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThan(0);
   await sendExtensionMessage(workbench, "playback/control", { action: "pause" });
   await waitForPlaybackStatus(workbench, ["paused"]);
   const savedOffset = await workbench.evaluate(async () => {
@@ -37,12 +47,16 @@ test("停止 Service Worker 后继续，从原句和偏移恢复", async ({
   await workerCdp.send("ServiceWorker.stopAllWorkers");
   await sendExtensionMessage(workbench, "playback/control", { action: "resume" });
   await waitForPlaybackStatus(workbench, ["playing"]);
+  // 不要只盯绝对偏移：播放可能很快推进到下一句，偏移会归零。
   await expect
-    .poll(async () => {
-      return workbench.evaluate(async () => {
-        const result = await chrome.storage.session.get("reader:activePlayback");
-        return result["reader:activePlayback"]?.segmentOffsetMs ?? 0;
-      });
-    })
+    .poll(
+      async () =>
+        workbench.evaluate(async () => {
+          const result = await chrome.storage.session.get("reader:activePlayback");
+          const active = result["reader:activePlayback"];
+          return active ? active.currentOrdinal * 1_000_000 + active.segmentOffsetMs : -1;
+        }),
+      { timeout: 10_000 },
+    )
     .toBeGreaterThan(savedOffset!);
 });

@@ -4,9 +4,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/storage/db";
 import {
   clearAudioCache,
+  deleteCachedAudio,
+  getCacheGeneration,
   getCachedAudio,
   hasCachedAudio,
   putCachedAudio,
+  wasCacheDeleted,
 } from "@/core/cache/audio-cache";
 import { evictLeastRecentlyUsed } from "@/core/cache/eviction-policy";
 import {
@@ -61,6 +64,24 @@ describe("缓存和历史生命周期", () => {
     expect(await db.audioCache.get("latest")).toBeUndefined();
     expect(await db.audioCache.get("active")).toBeDefined();
     expect(await db.audioCache.get("latest")).toBeUndefined();
+  });
+
+  it("单条音频超过上限时仍会淘汰，缓存不会永久超限", async () => {
+    await putCachedAudio(record("huge", 100, 1));
+    const evicted = await evictLeastRecentlyUsed(50);
+    expect(evicted).toBe(1);
+    expect(await db.audioCache.get("huge")).toBeUndefined();
+    expect(await db.audioCacheMeta.get("huge")).toBeUndefined();
+  });
+
+  it("删除单条音频只标记该键，不递增全局代次", async () => {
+    await putCachedAudio(record("keep"));
+    await putCachedAudio(record("drop"));
+    const generation = getCacheGeneration();
+    await deleteCachedAudio("drop");
+    expect(getCacheGeneration()).toBe(generation);
+    expect(wasCacheDeleted("drop")).toBe(true);
+    expect(wasCacheDeleted("keep")).toBe(false);
   });
 
   it("存在性检查只读元数据，不读取音频 Blob", async () => {

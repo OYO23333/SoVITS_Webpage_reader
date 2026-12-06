@@ -1,6 +1,7 @@
 import { test, expect } from "./fixtures";
 import {
   createArticle,
+  MOCK_TTS_BASE_URL,
   seedProviderConfig,
   sendExtensionMessage,
   startPlayback,
@@ -20,7 +21,7 @@ test.describe("设置页", () => {
     const options = await context.newPage();
     await options.goto(`chrome-extension://${extensionId}/options.html`);
     await expect(options.getByRole("heading", { name: "GPT-SoVITS 设置" })).toBeVisible();
-    await expect(options.getByLabel("服务地址")).toHaveValue(/127\.0\.0\.1:19881\/v1$/);
+    await expect(options.getByLabel("服务地址")).toHaveValue(MOCK_TTS_BASE_URL);
     await expect(options.getByLabel("声音预设名称")).toHaveValue("E2E Voice");
   });
 
@@ -51,6 +52,9 @@ test.describe("设置页", () => {
     );
     await startPlayback(workbench, articleId, 0);
     await waitForPlaybackStatus(workbench, ["playing"]);
+    // 先停止，避免在途合成在清空后又写回缓存，导致用量断言抖动。
+    await workbench.getByTestId("player-stop").click();
+    await waitForPlaybackStatus(workbench, ["stopped", "ready", "idle"]);
 
     const options = await context.newPage();
     await options.goto(`chrome-extension://${extensionId}/options.html`);
@@ -58,7 +62,8 @@ test.describe("设置页", () => {
     await expect(options.getByText(/音频缓存 .* \/ .*/)).toBeVisible();
     await options.getByRole("button", { name: "清空音频缓存" }).click();
     await expect(options.getByRole("status")).toContainText("音频缓存已清空。");
-    await expect(options.getByText(/音频缓存 0\.0 KB/)).toBeVisible();
+    // 小于 1 KB 时 formatBytes 显示字节数（0 B），不再固定显示 0.0 KB。
+    await expect(options.getByText(/音频缓存 0 B/)).toBeVisible();
   });
 
   test("历史记录上限更新后回写 storage", async ({ workbench, extensionId, context }) => {
