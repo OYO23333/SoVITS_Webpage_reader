@@ -117,7 +117,7 @@ docs/                         # development / testing-and-release / architecture
 1. 从 `main` 切功能分支，不要把实验性改动直接堆在 `main`
 2. 开发 + 单元测试 + 本地实测：开发模式加载 `.output/chrome-mv3-dev`，生产验收加载 `.output/chrome-mv3`
 3. 提交 PR，审查通过后合并
-4. CI 必须全绿：`compile / test / lint / format:check / build`，E2E 见 `docs/testing-and-release.md`。2026-12-06 回归后：单元 86 项、E2E 21 项通过，compile / lint / format:check / build 通过；真实 Windows Chrome 的人工验收仍按 `docs/manual-acceptance.md` 执行。
+4. CI 必须全绿：`compile / test / lint / format:check / build`，E2E 见 `docs/testing-and-release.md`。2026-12-06 回归后：单元 120 项、E2E 21 项通过，compile / lint / format:check / build 通过；真实 Windows Chrome 的人工验收仍按 `docs/manual-acceptance.md` 执行。
 
 ## 安全与隐私
 
@@ -148,7 +148,7 @@ docs/                         # development / testing-and-release / architecture
 
 - Fabric OpenAI 兼容接口已在本机实测（`http://127.0.0.1:9881/v1`，`GET /audio/voices`、`POST /audio/speech` 返回 WAV；扩展端连接测试与试听通过，角色 `run_v1`）；旧 `gpt-sovits-api-v2` 仍未在真实部署验证
 - 参考音频/参考文本选择在 Fabric「合成」页完成，扩展只选择角色；Fabric 原始 WebSocket JSON-RPC（需本机 Bearer 凭据）未接入
-- 自动权重切换、上传参考音频、站点规则、PDF/EPUB、右键菜单（`contextMenus` 权限已声明但菜单未注册）未实现
+- 自动权重切换、上传参考音频、站点规则、PDF/EPUB、右键菜单未实现
 - E2E 已接入并覆盖播放、停止恢复、清缓存重合成、冷启动、Offscreen 重建、历史恢复与网页提取；目标 Windows Chrome 的权限弹窗、真实 SW 回收时序仍需按 `docs/manual-acceptance.md` 实测
 - 16/48/128 图标已接入 manifest 与 `action.default_icon`，`release:package` 会校验 PNG 尺寸；商店截图、权限说明和发布文案仍待准备
 - 多 Provider 类型当前只有 `gpt-sovits`

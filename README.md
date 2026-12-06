@@ -65,5 +65,5 @@ pnpm release:package  # 打包 + 校验发布物（ZIP + SHA256SUMS）
 
 - 已接入自动化测试环境：Vitest 单测 + 覆盖率、Playwright E2E、Mock TTS 服务。
 - 打包发布：`pnpm release:package` 生成 ZIP + SHA256SUMS，CI 覆盖检查、构建、E2E、打包与 Release；16/48/128 图标已接入并校验。
-- 当前单元测试 86 项、E2E 21 项通过；覆盖率 70.57% lines / 72.59% branches / 74.59% functions。
+- 当前单元测试 120 项、E2E 21 项通过（E2E 全量连跑两轮均通过）；覆盖率 79.39% lines / 77.94% branches / 86.25% functions。
 - 人工验收见 `docs/manual-acceptance.md`；测试与发布见 `docs/testing-and-release.md`。

@@ -116,7 +116,7 @@ Background → UI 的 reader:playback-changed
 - `PlaybackController` 拆出运行时状态、恢复映射、历史/预取副作用、高亮载荷、串行队列与消息网关。
 - `core/queue/cancellation.ts` 重命名为 `session-registry.ts`，名称与实际职责一致。
 - 删除零调用组件与重复工具：`ConnectionForm`、`TestVoiceButton`、`VoicePresetForm`、`locator`、`settings-store`、`progress`、`fallback`、`extract-selection` 及若干转发空文件。
-- 保留 `core/extraction/sanitize.ts` 与 `core/extraction/site-rules.ts` 作为下一阶段清洗/站点规则能力，当前未接入运行时。
+- 删除长期无调用方的预留模块 `core/extraction/sanitize.ts`、`core/extraction/site-rules.ts`；清洗与站点规则等到真正接入时再按需新增，避免留下无法验证的死代码。
 
 ## 开发与产物
 

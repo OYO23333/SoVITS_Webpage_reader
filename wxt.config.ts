@@ -27,7 +27,7 @@ export default defineConfig({
       48: "icons/icon-48.png",
       128: "icons/icon-128.png",
     },
-    permissions: ["storage", "activeTab", "scripting", "offscreen", "contextMenus"],
+    permissions: ["storage", "activeTab", "scripting", "offscreen"],
     optional_host_permissions: ["http://*/*", "https://*/*"],
     action: {
       default_title: "朗读当前网页",
