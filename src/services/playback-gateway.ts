@@ -1,5 +1,6 @@
 import type { ReaderHighlightPayload } from "@/core/playback/highlight-target";
-import type { MessageMap } from "@/messaging/protocol";
+import { PROTOCOL_VERSION, type MessageMap } from "@/messaging/protocol";
+import { CONTENT_EVENTS } from "@/messaging/content-events";
 import { AppError } from "@/utils/errors";
 
 type OffscreenControlRequest = MessageMap["offscreen/control"]["request"];
@@ -91,9 +92,13 @@ export function requestOffscreenPlay(
 }
 
 export function pushReaderHighlight(tabId: number, payload: ReaderHighlightPayload): void {
-  void chrome.tabs.sendMessage(tabId, { type: "reader:highlight", payload }).catch(() => undefined);
+  void chrome.tabs
+    .sendMessage(tabId, { type: CONTENT_EVENTS.highlight, payload })
+    .catch(() => undefined);
 }
 
 export function clearReaderHighlight(tabId: number): void {
-  void chrome.tabs.sendMessage(tabId, { type: "reader:clear-highlight" }).catch(() => undefined);
+  void chrome.tabs
+    .sendMessage(tabId, { type: CONTENT_EVENTS.clearHighlight, payload: {} })
+    .catch(() => undefined);
 }

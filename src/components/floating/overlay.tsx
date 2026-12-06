@@ -1,13 +1,11 @@
-import { useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { FloatingReadingPanel } from "./FloatingReadingPanel";
-import { usePlaybackProgress } from "@/stores/use-playback-progress";
-import { useCallback, useState } from "react";
+import { usePlayerStore } from "@/stores/player-store";
 import floatingCss from "./floating-panel.css?inline";
 import optionsCss from "@/components/provider/options-panel.css?inline";
 import readerCss from "@/entrypoints/style.css?inline";
 import { sendMessage } from "@/messaging/client";
-import { toUserMessage } from "@/utils/error-messages";
+import { CONTENT_EVENTS } from "@/messaging/content-events";
 
 let mounted = false;
 let currentRoot: Root | undefined;
@@ -36,7 +34,7 @@ export function showReaderOverlay(): void {
   const host = document.getElementById("gpt-sovits-reader-overlay");
   host?.style.setProperty("display", "block");
   if (!mounted) mountReaderOverlay();
-  document.dispatchEvent(new CustomEvent("reader:visibility", { detail: true }));
+  document.dispatchEvent(new CustomEvent(CONTENT_EVENTS.visibility, { detail: true }));
 }
 
 export function hideReaderOverlay(): void {
