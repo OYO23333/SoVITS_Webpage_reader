@@ -3,7 +3,16 @@ import type { Article, ArticleSegment } from "@/types/article";
 
 const articles = new Map<string, Article>();
 const segments = new Map<string, ArticleSegment[]>();
-const runtimeMessages: Array<{ type?: string; payload?: { cacheKey?: string } }> = [];
+const runtimeMessages: Array<{
+  type?: string;
+  payload?: {
+    cacheKey?: string;
+    sessionId?: string;
+    ordinal?: number;
+    autoPlay?: boolean;
+    offsetMs?: number;
+  };
+}> = [];
 let offscreenReady: Promise<void> = Promise.resolve();
 let settingsReady: Promise<{
   playbackRate: number;
@@ -32,7 +41,7 @@ vi.mock("@/storage/repositories/preset-repository", () => ({
 }));
 vi.mock("@/storage/repositories/progress-repository", () => ({
   getPlaybackState: () => Promise.resolve(undefined),
-  updatePlaybackState: () => Promise.resolve(),
+  updatePlaybackState: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/storage/repositories/history-repository", () => ({
   recordSegmentHistory: vi.fn(() => Promise.resolve()),
@@ -64,6 +73,7 @@ vi.mock("@/utils/logger", () => ({ logger: { error: vi.fn() } }));
 import { PlaybackController } from "@/core/playback/playback-controller";
 import { hasCachedAudio, wasCacheDeleted } from "@/core/cache/audio-cache";
 import { recordSegmentHistory } from "@/storage/repositories/history-repository";
+import { updatePlaybackState } from "@/storage/repositories/progress-repository";
 import { synthesizeSegment } from "@/services/synthesis-service";
 
 function fixture(articleId: string): void {
@@ -117,8 +127,13 @@ describe("PlaybackController 冷启动与并发", () => {
     fixture("b");
     vi.mocked(hasCachedAudio).mockResolvedValue(false);
     vi.mocked(wasCacheDeleted).mockReturnValue(false);
-    vi.mocked(synthesizeSegment).mockClear();
+    vi.mocked(synthesizeSegment).mockReset();
+    vi.mocked(synthesizeSegment).mockImplementation((text, _signal, _ids, context) =>
+      Promise.resolve({ cacheKey: `${context?.articleId ?? ""}:${text}`, cached: false }),
+    );
     vi.mocked(recordSegmentHistory).mockClear();
+    vi.mocked(updatePlaybackState).mockReset();
+    vi.mocked(updatePlaybackState).mockResolvedValue(undefined);
     vi.stubGlobal("chrome", {
       runtime: {
         sendMessage: (message: {
@@ -528,5 +543,132 @@ describe("PlaybackController 冷启动与并发", () => {
     await controller.handleOffscreenEvent({ event: "ended", sessionId, ordinal: 0 });
     expect(controller.snapshot.status).toBe("paused");
     expect(controller.snapshot.currentOrdinal).toBe(0);
+  });
+
+  it("合成期间暂停后 ended 接续不会自动播放", async () => {
+    segments.set("a", [
+      ...segments.get("a")!,
+      {
+        ...segments.get("a")![0]!,
+        id: "a-1",
+        ordinal: 1,
+        text: "第二句。",
+        normalizedText: "第二句。",
+        textHash: "a-1",
+      },
+    ]);
+    articles.get("a")!.segmentCount = 2;
+
+    let releaseSynthesize: (() => void) | undefined;
+    vi.mocked(synthesizeSegment).mockImplementationOnce(
+      () =>
+        new Promise<{ cacheKey: string; cached: boolean }>((resolve) => {
+          releaseSynthesize = () => resolve({ cacheKey: "a:第一句。", cached: false });
+        }),
+    );
+
+    const controller = new PlaybackController();
+    const starting = controller.start("a");
+    await vi.waitFor(() => expect(synthesizeSegment).toHaveBeenCalledTimes(1));
+    const sessionId = controller.snapshot.sessionId!;
+
+    // ended 先到：序号推进到下一句并排队接续，此时用户按下暂停。
+    await controller.handleOffscreenEvent({ event: "ended", sessionId, ordinal: 0 });
+    await controller.control("pause");
+    expect(controller.snapshot.status).toBe("paused");
+
+    releaseSynthesize?.();
+    await starting;
+    await vi.waitFor(() =>
+      expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(true),
+    );
+    const plays = runtimeMessages.filter((message) => message.type === "offscreen/play");
+    expect(plays[plays.length - 1]?.payload).toMatchObject({ ordinal: 1, autoPlay: false });
+    expect(controller.snapshot.status).toBe("paused");
+  });
+
+  it("合成期间暂停后播放请求不自动播放", async () => {
+    let releaseSynthesize: (() => void) | undefined;
+    vi.mocked(synthesizeSegment).mockImplementationOnce(
+      () =>
+        new Promise<{ cacheKey: string; cached: boolean }>((resolve) => {
+          releaseSynthesize = () => resolve({ cacheKey: "a:第一句。", cached: false });
+        }),
+    );
+    const controller = new PlaybackController();
+    const starting = controller.start("a");
+    await vi.waitFor(() => expect(synthesizeSegment).toHaveBeenCalledTimes(1));
+    await controller.control("pause");
+    releaseSynthesize?.();
+    await starting;
+    await vi.waitFor(() =>
+      expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(true),
+    );
+    const play = runtimeMessages.find((message) => message.type === "offscreen/play");
+    expect(play?.payload).toMatchObject({ autoPlay: false });
+    expect(controller.snapshot.status).toBe("paused");
+  });
+
+  it("合成期间暂停再继续仍保持 loading，直到 Offscreen 确认播放", async () => {
+    let releaseSynthesize: (() => void) | undefined;
+    vi.mocked(synthesizeSegment).mockImplementationOnce(
+      () =>
+        new Promise<{ cacheKey: string; cached: boolean }>((resolve) => {
+          releaseSynthesize = () => resolve({ cacheKey: "a:第一句。", cached: false });
+        }),
+    );
+    const controller = new PlaybackController();
+    const starting = controller.start("a");
+    await vi.waitFor(() => expect(synthesizeSegment).toHaveBeenCalledTimes(1));
+    await controller.control("pause");
+    expect(controller.snapshot.status).toBe("paused");
+
+    const resuming = controller.control("resume");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("loading"));
+
+    releaseSynthesize?.();
+    await starting;
+    await resuming;
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+  });
+
+  it("继续时采用 Offscreen 的实际偏移", async () => {
+    chrome.storage.session.get = () =>
+      Promise.resolve({
+        "reader:activePlayback": {
+          sessionId: "restored-paused",
+          articleId: "a",
+          currentOrdinal: 0,
+          status: "paused",
+          cacheKey: "a:第一句。",
+          segmentOffsetMs: 1250,
+        },
+      });
+    chrome.runtime.sendMessage = ((message: {
+      type?: string;
+      payload?: { sessionId?: string; ordinal?: number };
+    }) => {
+      runtimeMessages.push(message);
+      if (message.type === "offscreen/control") {
+        return Promise.resolve({
+          loaded: true,
+          sessionId: message.payload?.sessionId ?? "",
+          ordinal: message.payload?.ordinal ?? 0,
+          offsetMs: 4321,
+        });
+      }
+      return Promise.resolve();
+    }) as typeof chrome.runtime.sendMessage;
+
+    const controller = new PlaybackController();
+    await controller.ensureRestored();
+    await controller.control("resume");
+
+    expect(controller.snapshot.status).toBe("playing");
+    expect(controller.snapshot.segmentOffsetMs).toBe(4321);
+    expect(updatePlaybackState).toHaveBeenCalledWith("a", {
+      status: "playing",
+      segmentOffsetMs: 4321,
+    });
   });
 });

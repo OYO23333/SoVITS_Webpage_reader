@@ -1,28 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { sendMessage } from "@/messaging/client";
 import { PlayerControls } from "@/components/player/PlayerControls";
 import { ProgressBar } from "@/components/player/ProgressBar";
 import { STATUS_LABELS } from "@/components/player/PlaybackStatus";
-import { usePlayerStore } from "@/stores/player-store";
+import { usePlaybackProgress } from "@/stores/use-playback-progress";
 import { toUserMessage } from "@/utils/error-messages";
 import { extractActiveTab } from "@/services/tab-reading-service";
+import { CONTENT_EVENTS } from "@/messaging/content-events";
 
 export default function App() {
-  const { progress, setProgress } = usePlayerStore();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    void sendMessage("playback/get", undefined)
-      .then((state) => setProgress(state))
-      .catch((cause) => setError(toUserMessage(cause)));
-    const listener = (message: { type?: string; payload?: typeof progress }) => {
-      if (message.type === "reader:playback-changed" && message.payload)
-        setProgress(message.payload);
-    };
-    chrome.runtime.onMessage.addListener(listener);
-    return () => chrome.runtime.onMessage.removeListener(listener);
-  }, [setProgress]);
+  const progress = usePlaybackProgress((message) => setError(message));
 
   const openWorkbench = useCallback(() => {
     // 不强行带入正在播放的旧文章，让工作台按最近编辑/打开记录选择。
@@ -44,7 +33,10 @@ export default function App() {
       });
       await sendMessage("playback/start", { articleId: created.articleId, tabId });
       // 留在当前文章页，用户可立即使用悬浮控件；工作台仍可从其按钮单独打开。
-      await chrome.tabs.sendMessage(tabId, { type: "reader:show-overlay", payload: {} });
+      await chrome.tabs.sendMessage(tabId, {
+        type: CONTENT_EVENTS.showOverlay,
+        payload: {},
+      });
     } catch (cause) {
       setError(toUserMessage(cause));
     } finally {

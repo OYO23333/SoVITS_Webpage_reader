@@ -139,9 +139,19 @@ export async function apiFetch<T>(
           ...init,
           signal: controller.signal,
           credentials: "omit",
+          // 不跟随重定向：POST 请求体不能被 3xx 带到另一个地址。
+          redirect: "manual",
         }),
       controller.signal,
     );
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+      throw new AppError(
+        "UPSTREAM_REDIRECT",
+        "GPT-SoVITS 返回了重定向，已拒绝跟随；请检查服务地址是否正确。",
+        false,
+        response.status || undefined,
+      );
+    }
     if (!response.ok) {
       const body = await consumeWithAbort(
         () => readTextLimited(response, MAX_STRUCTURED_ERROR_BODY_BYTES),

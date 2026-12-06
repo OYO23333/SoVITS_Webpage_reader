@@ -1,4 +1,5 @@
 import { extractArticle } from "@/core/extraction/extract-article";
+import { CONTENT_EVENTS } from "@/messaging/content-events";
 import { extractCurrentSelection } from "./content/selection";
 import { clearHighlight, locateAndHighlight } from "./content/highlighter";
 
@@ -21,10 +22,13 @@ export default defineUnlistedScript(() => {
 
   chrome.runtime.onMessage.addListener(
     (message: { type?: string; payload?: unknown }, _sender, sendResponse) => {
-      if (message.type === "reader:show-overlay" || message.type === "reader:hide-overlay") {
+      if (
+        message.type === CONTENT_EVENTS.showOverlay ||
+        message.type === CONTENT_EVENTS.hideOverlay
+      ) {
         void overlayReady
           .then(({ showReaderOverlay, hideReaderOverlay }) => {
-            if (message.type === "reader:show-overlay") showReaderOverlay();
+            if (message.type === CONTENT_EVENTS.showOverlay) showReaderOverlay();
             else hideReaderOverlay();
             sendResponse({ ok: true });
           })
@@ -33,7 +37,7 @@ export default defineUnlistedScript(() => {
           });
         return true;
       }
-      if (message.type === "reader:extract") {
+      if (message.type === CONTENT_EVENTS.extract) {
         try {
           const selection = extractCurrentSelection();
           if (selection.trim()) {
@@ -69,7 +73,7 @@ export default defineUnlistedScript(() => {
         return;
       }
 
-      if (message.type === "reader:highlight") {
+      if (message.type === CONTENT_EVENTS.highlight) {
         const payload = message.payload as
           | {
               text?: unknown;
@@ -98,7 +102,7 @@ export default defineUnlistedScript(() => {
         return;
       }
 
-      if (message.type === "reader:clear-highlight") {
+      if (message.type === CONTENT_EVENTS.clearHighlight) {
         clearHighlight();
         sendResponse({ ok: true });
       }

@@ -19,6 +19,17 @@ describe("合成队列", () => {
     expect(sessions.isCurrent(second.id)).toBe(true);
   });
 
+  it("新会话不会被 start 内部的 stop 判为已失效", () => {
+    const sessions = new SessionRegistry();
+    sessions.start();
+    const next = sessions.start();
+    const revision = sessions.captureRevision();
+    expect(sessions.wasInvalidatedSince(revision)).toBe(false);
+    sessions.stop();
+    expect(sessions.wasInvalidatedSince(revision)).toBe(true);
+    expect(next.signal.aborted).toBe(true);
+  });
+
   it("冷启动后可以接管 Offscreen 中已有的会话", () => {
     const sessions = new SessionRegistry();
     const previous = sessions.start();

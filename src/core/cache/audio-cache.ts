@@ -56,8 +56,9 @@ export async function putCachedAudio(record: AudioCacheRecord): Promise<void> {
 
 export async function deleteCachedAudio(cacheKey: string): Promise<void> {
   await db.transaction("rw", [db.audioCache, db.audioCacheMeta], async () => {
+    // 只标记这一个键。递增全局代次会让正在播放的其它句子也被判定为失效，
+    // 例如试听结束清理自己的临时音频时，文章恢复会走慢路径重新合成。
     removedCacheKeys.add(cacheKey);
-    cacheGeneration += 1;
     await db.audioCache.delete(cacheKey);
     await db.audioCacheMeta.delete(cacheKey);
   });

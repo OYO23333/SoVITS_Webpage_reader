@@ -12,17 +12,15 @@ export async function evictLeastRecentlyUsed(
     const metas = await db.audioCacheMeta.orderBy("lastUsedAt").toArray();
     let total = metas.reduce((sum, item) => sum + item.byteSize, 0);
     const victims: string[] = [];
-    const remaining = new Set(metas.map((meta) => meta.cacheKey));
     for (const meta of metas) {
       if (total <= limitBytes) break;
       if (protectedKeys.has(meta.cacheKey)) continue;
       victims.push(meta.cacheKey);
-      remaining.delete(meta.cacheKey);
       total -= meta.byteSize;
     }
     if (!victims.length) return 0;
-    if (remaining.size === 0) return 0;
 
+    // 单条音频就超过上限时也必须删除，否则缓存会永久超限。
     await db.audioCache.bulkDelete(victims);
     await db.audioCacheMeta.bulkDelete(victims);
     return victims.length;

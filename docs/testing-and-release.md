@@ -168,9 +168,9 @@ Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `SHA256SUMS`。
 
 当前（2026-12-06）：
 
-- 单元测试：86 项通过
+- 单元测试：120 项通过
 - E2E：21 项通过
-- 覆盖率（core/providers/storage）：70.57% 语句、72.59% 分支、74.59% 函数
+- 覆盖率（core/providers/storage）：77.03% 语句、76.89% 分支、79.84% 函数
 
 覆盖率门槛设在 60/55/60（lines/branches/functions），在新增测试后逐步提高。不追求 100%，优先保证核心状态机、Provider 解析、缓存键计算的覆盖。
 

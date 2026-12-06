@@ -14,6 +14,11 @@ import type { AppSettings } from "@/types/settings";
 import { announcePlayback } from "@/messaging/events";
 import { SerialScheduler } from "@/core/queue/synthesis-scheduler";
 import { SerialQueue } from "@/core/queue/serial-queue";
+import {
+  PlaybackPersistence,
+  readLastPlayback,
+  writeLastPlayback,
+} from "@/core/playback/playback-persistence";
 import { SessionRegistry } from "@/core/queue/session-registry";
 import { PlaybackRuntimeState } from "@/core/playback/playback-runtime-state";
 import { PlaybackEffects, type PlaybackEffectsState } from "@/core/playback/playback-effects";
@@ -40,7 +45,6 @@ import { toUserMessage } from "@/utils/error-messages";
 import { AppError } from "@/utils/errors";
 import { logger } from "@/utils/logger";
 
-const ACTIVE_PLAYBACK_KEY = "reader:activePlayback";
 const OFFSET_PERSIST_INTERVAL_MS = 5_000;
 
 export class PlaybackController extends PlaybackRuntimeState {
@@ -48,7 +52,7 @@ export class PlaybackController extends PlaybackRuntimeState {
   private scheduler = new SerialScheduler();
   private effects = new PlaybackEffects(this.scheduler);
   private restorePromise: Promise<void> | undefined;
-  private persistenceQueue = new SerialQueue();
+  private persistence = new PlaybackPersistence();
   private startQueue = new SerialQueue();
   private startSequence = 0;
   /** 同一 session 的最新目标句，供 ended 在途时接续，避免卡在 loading。 */
@@ -68,8 +72,7 @@ export class PlaybackController extends PlaybackRuntimeState {
   private async restoreFromStorage(): Promise<void> {
     if (this.sessionId) return;
     try {
-      const stored = await chrome.storage.session.get(ACTIVE_PLAYBACK_KEY);
-      const active = stored[ACTIVE_PLAYBACK_KEY];
+      const active = await this.persistence.readActive();
       if (isResumablePlayback(active)) {
         const segments = await getSegments(active.articleId);
         if (segments.length && !this.sessionId) {
@@ -82,6 +85,7 @@ export class PlaybackController extends PlaybackRuntimeState {
           this.segments = restored.segments;
           this.ordinal = restored.ordinal;
           this.status = restored.status;
+          this.pauseRequested = restored.status === "paused";
           this.tabId = restored.tabId;
           this.error = undefined;
           this.segmentOffsetMs = restored.segmentOffsetMs;
@@ -101,7 +105,11 @@ export class PlaybackController extends PlaybackRuntimeState {
           );
           this.publish();
           if (restored.status === "loading") {
-            if (wasCacheDeleted(restored.activeCacheKey ?? "")) {
+            // 内存里的删除标记在 SW 回收后会丢失，恢复时以 IndexedDB 实际记录为准。
+            const stillCached = restored.activeCacheKey
+              ? await hasCachedAudio(restored.activeCacheKey)
+              : false;
+            if (!stillCached || wasCacheDeleted(restored.activeCacheKey ?? "")) {
               this.activeCacheKey = undefined;
               this.activeCacheGeneration = getCacheGeneration();
               this.activeOrdinal = -1;
@@ -133,21 +141,17 @@ export class PlaybackController extends PlaybackRuntimeState {
       activeSpeedFactor: this.activeSpeedFactor,
     });
     if (!active) return;
-    void this.persistenceQueue.run(() =>
-      chrome.storage.session.set({ [ACTIVE_PLAYBACK_KEY]: active }),
-    );
+    this.persistence.writeActive(active);
   }
 
   private clearPersisted(): void {
-    void this.persistenceQueue.run(() => chrome.storage.session.remove(ACTIVE_PLAYBACK_KEY));
+    this.persistence.clearActive();
   }
 
   /** SW 冷启动后没有任何持久化会话时，用最近一次文章状态作为续播入口。 */
   private async restoreLastState(): Promise<void> {
-    const result = await chrome.storage.local.get("lastPlayback");
-    const last = result.lastPlayback as
-      { articleId: string; currentOrdinal: number; tabId?: number } | undefined;
-    if (!last?.articleId) return;
+    const last = await readLastPlayback();
+    if (!last) return;
     const state = await getPlaybackState(last.articleId);
     if (!state || state.completed) return;
     const [segments, article] = await Promise.all([
@@ -167,15 +171,11 @@ export class PlaybackController extends PlaybackRuntimeState {
 
   private rememberLast(): void {
     if (!this.articleId) return;
-    void chrome.storage.local
-      .set({
-        lastPlayback: {
-          articleId: this.articleId,
-          currentOrdinal: this.ordinal,
-          ...(this.tabId !== undefined ? { tabId: this.tabId } : {}),
-        },
-      })
-      .catch(() => undefined);
+    writeLastPlayback({
+      articleId: this.articleId,
+      currentOrdinal: this.ordinal,
+      ...(this.tabId !== undefined ? { tabId: this.tabId } : {}),
+    });
   }
 
   async start(articleId: string, startOrdinal = 0, tabId?: number): Promise<PlaybackProgress> {
@@ -214,6 +214,8 @@ export class PlaybackController extends PlaybackRuntimeState {
     const session = this.sessions.start();
     this.sessionId = session.id;
     this.tabId = tabId;
+    // 新会话代表一次全新的播放意图；旧会话遗留的暂停标记不能带进来。
+    this.pauseRequested = false;
     if (previousTabId !== undefined && previousTabId !== tabId) this.clearHighlight(previousTabId);
     this.articleId = articleId;
     this.articleTitle = article.title;
@@ -244,21 +246,20 @@ export class PlaybackController extends PlaybackRuntimeState {
     this.persistActive();
     void this.run(session.id, session.signal);
     const snapshot = this.publish();
-    await this.persistenceQueue.whenIdle();
+    await this.persistence.whenIdle();
     return snapshot;
   }
 
   private async run(sessionId: string, signal: AbortSignal): Promise<void> {
     if (this.runningSessionId === sessionId) {
       this.pendingOrdinal = this.ordinal;
-      this.pauseRequested = false;
-      // 合成期间用户主动暂停保持 paused；冷启动 loading 则应恢复原播放意图。
+      // 同一会话已有 run 在途：只记录待接续的序号，不能清掉用户刚按下的暂停意图，
+      // 否则 finally 里的接续 run 会把音频自动播放出来。
       this.status = this.pauseRequested ? "paused" : "loading";
       this.publish();
       return;
     }
     this.pendingOrdinal = undefined;
-    this.pauseRequested = false;
     const session = this.sessions.continue(sessionId);
     if (!session) return;
     this.runningSessionId = sessionId;
@@ -428,12 +429,14 @@ export class PlaybackController extends PlaybackRuntimeState {
         this.activeOrdinal = -1;
       }
       this.segmentOffsetMs = request.offsetMs ?? 0;
-      this.persistActive();
       if (request.ordinal === this.activeOrdinal && this.activeCacheKey) {
         this.effects.record(request.ordinal, this.activeCacheKey, this.effectsState());
       }
       if (this.articleId && Date.now() - this.lastPersistedOffsetAt >= OFFSET_PERSIST_INTERVAL_MS) {
         this.lastPersistedOffsetAt = Date.now();
+        // Offscreen 每秒发一次 timeupdate；每次都写 storage.session 会让 SW 反复落盘。
+        // 快照与阅读进度共用同一个节流窗口，状态变化仍由 publish() 立即持久化。
+        this.persistActive();
         await updatePlaybackState(this.articleId, {
           segmentOffsetMs: this.segmentOffsetMs,
           currentOrdinal: this.ordinal,
@@ -572,7 +575,11 @@ export class PlaybackController extends PlaybackRuntimeState {
     if (!sessionId || !session || !segment) return;
     // 合成尚未完成时，run() 还在进行；这里只恢复意图，播放由原 run 完成。
     if (this.runningSessionId === sessionId) {
-      this.status = "playing";
+      // 必须同时清掉暂停意图：在途 run 与接续 run 都按它决定是否自动播放。
+      // 合成尚未完成时仍处于 loading，不能提前显示“播放中”；真正的 playing
+      // 由 run() 在 Offscreen 确认播放后写入。
+      this.pauseRequested = false;
+      this.status = "loading";
       this.publish();
       return;
     }
@@ -597,7 +604,11 @@ export class PlaybackController extends PlaybackRuntimeState {
     ) {
       this.segmentOffsetMs = current.offsetMs;
       this.status = "playing";
-      await updatePlaybackState(this.articleId, { status: "playing", segmentOffsetMs: offsetMs });
+      // 持久化必须写 Offscreen 的真实偏移；写回旧值会让暂停恢复进度回退。
+      await updatePlaybackState(this.articleId, {
+        status: "playing",
+        segmentOffsetMs: current.offsetMs,
+      });
       this.publish();
       return;
     }

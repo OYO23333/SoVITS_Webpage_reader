@@ -160,6 +160,7 @@ const server = createServer(async (request, response) => {
   if (request.method === "POST" && url.pathname === "/__reset") {
     state.voiceRequests = 0;
     state.speechRequests = 0;
+    state.speechRequestsStarted = 0;
     state.lastSpeechBody = undefined;
     state.pauseSpeech = false;
     state.speechDelayMs = 0;

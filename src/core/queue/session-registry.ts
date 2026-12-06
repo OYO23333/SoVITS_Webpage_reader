@@ -38,9 +38,13 @@ export class SessionRegistry {
     return this.currentId === id;
   }
 
-  /** 当前会话是否已经失效，即使失效后又被冷启动 adopt 也能识别。 */
+  /**
+   * 当前会话是否在捕获该 revision 之后被取消。
+   * stop() 会先把 revision 递增再记到 cancelledRevision；新会话在 stop() 之后
+   * 捕获到的是同一个 revision，因此必须用严格大于，不能把新会话自己判成失效。
+   */
   wasInvalidatedSince(version: number): boolean {
-    return this.cancelledRevision >= version;
+    return this.cancelledRevision > version;
   }
 
   captureRevision(): number {

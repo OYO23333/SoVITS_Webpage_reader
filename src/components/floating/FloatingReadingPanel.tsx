@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { usePlayerStore } from "@/stores/player-store";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
+import { usePlaybackProgress } from "@/stores/use-playback-progress";
 import { sendMessage } from "@/messaging/client";
+import { CONTENT_EVENTS } from "@/messaging/content-events";
 import { STATUS_LABELS } from "@/components/player/PlaybackStatus";
 import { toUserMessage } from "@/utils/error-messages";
-import type { PlaybackProgress } from "@/types/playback";
 import OptionsPanel from "@/components/provider/OptionsPanel";
 import { ArrowIcon, CloseIcon, PlayIcon, ReadIcon, StopIcon } from "./icons";
 import "./floating-panel.css";
@@ -26,14 +33,24 @@ export function FloatingReadingPanel({
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(true);
   const [error, setError] = useState("");
+  const [viewport, setViewport] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
+
+  useEffect(() => {
+    const onResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     const onVisibility = (event: Event) => {
       const detail = (event as CustomEvent<boolean>).detail;
       if (typeof detail === "boolean") setVisible(detail);
     };
-    document.addEventListener("reader:visibility", onVisibility);
-    return () => document.removeEventListener("reader:visibility", onVisibility);
+    document.addEventListener(CONTENT_EVENTS.visibility, onVisibility);
+    return () => document.removeEventListener(CONTENT_EVENTS.visibility, onVisibility);
   }, []);
   const [position, setPosition] = useState<{ x: number | null; y: number | null }>({
     x: null,
@@ -49,19 +66,31 @@ export function FloatingReadingPanel({
     moved: boolean;
   } | null>(null);
   const draggedRef = useRef(false);
-  const { progress, setProgress } = usePlayerStore();
+  const progress = usePlaybackProgress((message) => setError(message));
+  const pausable = progress.status === "playing" || progress.status === "loading";
 
-  useEffect(() => {
-    void sendMessage("playback/get", undefined)
-      .then(setProgress)
-      .catch((cause) => setError(toUserMessage(cause)));
-    const listener = (message: { type?: string; payload?: PlaybackProgress }) => {
-      if (message.type === "reader:playback-changed" && message.payload)
-        setProgress(message.payload);
-    };
-    chrome.runtime.onMessage.addListener(listener);
-    return () => chrome.runtime.onMessage.removeListener(listener);
-  }, [setProgress]);
+  // 面板默认相对图标定位；拖动后图标可能靠近视口边缘，必须改为固定定位并夹取，
+  // 否则 390px 宽的面板会从左侧/顶部溢出，按钮不可见。
+  const panelX = position.x;
+  const panelY = position.y;
+  const panelStyle: CSSProperties | undefined =
+    panelX === null || panelY === null
+      ? undefined
+      : (() => {
+          const width = Math.min(390, viewport.width - 32);
+          const left = Math.max(10, Math.min(panelX + 58 - width, viewport.width - width - 10));
+          const belowTop = panelY + 58 + 18;
+          const spaceBelow = viewport.height - belowTop - 10;
+          const spaceAbove = panelY - 18 - 10;
+          const placeAbove = spaceAbove >= spaceBelow;
+          return {
+            left: `${left}px`,
+            ...(placeAbove
+              ? { bottom: `${viewport.height - (panelY - 18)}px` }
+              : { top: `${belowTop}px` }),
+            maxHeight: `${Math.min(650, Math.max(160, placeAbove ? spaceAbove : spaceBelow))}px`,
+          };
+        })();
 
   const control = useCallback((action: "pause" | "resume" | "stop" | "previous" | "next") => {
     setError("");
@@ -142,7 +171,7 @@ export function FloatingReadingPanel({
         />
       </button>
       {open && (
-        <section className="reader-floating__panel" aria-label="阅读器面板">
+        <section className="reader-floating__panel" aria-label="阅读器面板" style={panelStyle}>
           <header className="reader-floating__header">
             <div className="reader-floating__brand">
               <span className="reader-floating__brand-icon">
@@ -210,11 +239,11 @@ export function FloatingReadingPanel({
                   <button
                     className="reader-floating__play"
                     type="button"
-                    aria-label={progress.status === "playing" ? "暂停" : "继续"}
+                    aria-label={pausable ? "暂停" : "继续"}
                     disabled={!progress.articleId}
-                    onClick={() => control(progress.status === "playing" ? "pause" : "resume")}
+                    onClick={() => control(pausable ? "pause" : "resume")}
                   >
-                    <PlayIcon playing={progress.status === "playing"} />
+                    <PlayIcon playing={pausable} />
                   </button>
                   <button
                     type="button"

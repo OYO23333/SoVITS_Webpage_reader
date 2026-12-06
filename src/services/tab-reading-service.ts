@@ -1,3 +1,5 @@
+import { CONTENT_EVENTS } from "@/messaging/content-events";
+
 export interface TabArticle {
   title: string;
   text: string;
@@ -20,7 +22,7 @@ export async function extractActiveTab(): Promise<{ article: TabArticle; tabId: 
   const tabId = tab.id;
   await chrome.scripting.executeScript({ target: { tabId }, files: ["reader.js"] });
   const response = await chrome.tabs.sendMessage<unknown, ExtractionResponse>(tabId, {
-    type: "reader:extract",
+    type: CONTENT_EVENTS.extract,
   });
   if (!response?.ok || !response.data) throw new Error(response?.error ?? "未能提取正文");
   return { article: response.data, tabId };

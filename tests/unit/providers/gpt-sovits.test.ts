@@ -5,7 +5,7 @@ import {
   mapSynthesizeRequest,
 } from "@/providers/gpt-sovits/request-mapper";
 import { apiFetch } from "@/providers/gpt-sovits/api-client";
-import { parseVoicesPayload } from "@/providers/gpt-sovits/fabric-client";
+import { listFabricVoices, parseVoicesPayload } from "@/providers/gpt-sovits/fabric-client";
 import { GptSovitsProvider } from "@/providers/gpt-sovits/adapter";
 import { DEFAULT_PRESET } from "@/types/settings";
 import type { ProviderConfig, VoicePreset } from "@/types/provider";
@@ -76,6 +76,77 @@ describe("GPT-SoVITS Provider", () => {
       headers: { "Content-Type": "application/json" },
     });
     await expect(parseAudioResponse(response)).rejects.toMatchObject({ code: "INVALID_AUDIO" });
+  });
+
+  it("没有 Content-Length 时也按流式累计拒绝超限音频", async () => {
+    const chunk = new Uint8Array(64 * 1024);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // 有限流：即使实现漏掉上限检查，测试也会结束而不是无限拉取。
+        if (sent > 65 * 1024 * 1024) {
+          controller.close();
+          return;
+        }
+        sent += chunk.length;
+        controller.enqueue(chunk);
+      },
+    });
+    // 不设置 content-length，模拟 chunked 响应：只能靠累计字节数拦截。
+    const response = new Response(stream, { headers: { "Content-Type": "audio/wav" } });
+    await expect(parseAudioResponse(response)).rejects.toMatchObject({ code: "AUDIO_TOO_LARGE" });
+    expect(sent).toBeGreaterThan(64 * 1024 * 1024);
+  });
+
+  it("角色列表没有 Content-Length 时同样限制在 512 KB", async () => {
+    const restore = globalThis.fetch;
+    const chunk = new Uint8Array(64 * 1024).fill(0x20);
+    let sent = 0;
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              if (sent > 600 * 1024) {
+                controller.close();
+                return;
+              }
+              sent += chunk.length;
+              controller.enqueue(chunk);
+            },
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    try {
+      await expect(listFabricVoices(FABRIC_PROVIDER)).rejects.toMatchObject({
+        code: "INVALID_VOICES",
+        message: expect.stringContaining("512 KB"),
+      });
+    } finally {
+      globalThis.fetch = restore;
+    }
+  });
+
+  it("拒绝跟随重定向，避免 POST 请求体被带到其它地址", async () => {
+    const restore = globalThis.fetch;
+    let redirectMode: RequestRedirect | undefined;
+    globalThis.fetch = (_input, init) => {
+      redirectMode = init?.redirect;
+      return Promise.resolve(
+        new Response(null, { status: 302, headers: { Location: "http://evil.example/v1" } }),
+      );
+    };
+    try {
+      await expect(
+        apiFetch("/tts", "http://127.0.0.1:9880", 5000, { method: "POST" }, undefined, (r) =>
+          r.text(),
+        ),
+      ).rejects.toMatchObject({ code: "UPSTREAM_REDIRECT" });
+      expect(redirectMode).toBe("manual");
+    } finally {
+      globalThis.fetch = restore;
+    }
   });
 
   it("映射 API v2 请求字段", () => {

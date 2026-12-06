@@ -1,5 +1,6 @@
 import type { ReaderHighlightPayload } from "@/core/playback/highlight-target";
-import type { MessageMap } from "@/messaging/protocol";
+import { PROTOCOL_VERSION, type MessageMap } from "@/messaging/protocol";
+import { CONTENT_EVENTS } from "@/messaging/content-events";
 import { AppError } from "@/utils/errors";
 
 type OffscreenControlRequest = MessageMap["offscreen/control"]["request"];
@@ -59,7 +60,7 @@ export async function requestOffscreenControl(
   try {
     return await raceWithAbort(
       chrome.runtime.sendMessage({
-        protocolVersion: 1,
+        protocolVersion: PROTOCOL_VERSION,
         type: "offscreen/control",
         requestId: crypto.randomUUID(),
         payload,
@@ -81,7 +82,7 @@ export function requestOffscreenPlay(
 ): Promise<OffscreenPlayResult | undefined> {
   return raceWithAbort(
     chrome.runtime.sendMessage({
-      protocolVersion: 1,
+      protocolVersion: PROTOCOL_VERSION,
       type: "offscreen/play",
       requestId: crypto.randomUUID(),
       payload,
@@ -91,9 +92,13 @@ export function requestOffscreenPlay(
 }
 
 export function pushReaderHighlight(tabId: number, payload: ReaderHighlightPayload): void {
-  void chrome.tabs.sendMessage(tabId, { type: "reader:highlight", payload }).catch(() => undefined);
+  void chrome.tabs
+    .sendMessage(tabId, { type: CONTENT_EVENTS.highlight, payload })
+    .catch(() => undefined);
 }
 
 export function clearReaderHighlight(tabId: number): void {
-  void chrome.tabs.sendMessage(tabId, { type: "reader:clear-highlight" }).catch(() => undefined);
+  void chrome.tabs
+    .sendMessage(tabId, { type: CONTENT_EVENTS.clearHighlight, payload: {} })
+    .catch(() => undefined);
 }

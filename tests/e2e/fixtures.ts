@@ -45,7 +45,24 @@ export const test = base.extend<{
     close: () => Promise<boolean>;
   };
   mockState: () => Promise<MockState>;
+  mockReset: void;
 }>({
+  /**
+   * mock TTS 服务由 webServer 在整个测试运行期间共享。
+   * 每个用例开始前复位计数、挂起开关和请求体，避免前一个用例的
+   * pauseSpeech / 计数泄漏到后一个用例。
+   */
+  mockReset: [
+    async ({}, use) => {
+      const response = await fetch(`${MOCK_TTS_BASE_URL.replace(/\/v1$/, "")}/__reset`, {
+        method: "POST",
+      });
+      if (!response.ok) throw new Error(`mock TTS 复位失败: HTTP ${response.status}`);
+      await use();
+    },
+    { auto: true },
+  ],
+
   // 每个测试独占一个临时 Chrome profile，避免 IndexedDB / SW 状态串扰。
   context: async ({}, use) => {
     const userDataDir = await mkdtemp(join(tmpdir(), "gpt-sovits-reader-e2e-"));
@@ -285,4 +302,30 @@ export async function waitForPlaybackStatus(
     `等待播放状态 ${expected.join("/")} 超时，最后状态: ${last.status}` +
       (last.error ? `（${last.error}）` : ""),
   );
+}
+
+/**
+ * 等到 mock TTS 的请求计数在 quietMs 内不再变化。
+ * 预取是并发发起的，固定 sleep 在慢机器上可能过早读到基线；
+ * 这里以“计数稳定”为条件，避免不同机器上的抖动。
+ */
+export async function waitForSpeechRequestsToSettle(
+  page: Awaited<ReturnType<BrowserContext["newPage"]>>,
+  mockState: () => Promise<MockState>,
+  { quietMs = 500, timeoutMs = 10_000 }: { quietMs?: number; timeoutMs?: number } = {},
+): Promise<number> {
+  const deadline = Date.now() + timeoutMs;
+  let last = -1;
+  let stableSince = Date.now();
+  while (Date.now() < deadline) {
+    const { speechRequests } = await mockState();
+    if (speechRequests !== last) {
+      last = speechRequests;
+      stableSince = Date.now();
+    } else if (Date.now() - stableSince >= quietMs) {
+      return last;
+    }
+    await page.waitForTimeout(100);
+  }
+  return last;
 }

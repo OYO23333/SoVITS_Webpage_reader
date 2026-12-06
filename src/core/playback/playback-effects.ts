@@ -9,6 +9,7 @@ import {
 } from "@/core/history/history-policy";
 import { recordSegmentHistory } from "@/storage/repositories/history-repository";
 import type { SerialScheduler } from "@/core/queue/synthesis-scheduler";
+import { getPrefetchOrdinals } from "@/core/queue/prefetch-policy";
 import { logger } from "@/utils/logger";
 
 export interface PlaybackEffectsState {
@@ -80,16 +81,22 @@ export class PlaybackEffects {
   ): Promise<void> {
     const key = `${sessionId}:${currentOrdinal}`;
     if (this.prefetchKey === key) return;
-    this.prefetchKey = key;
+    // 预取数量为 0 或读取配置失败时不能占用 key，否则之后打开预取或配置恢复后
+    // 同一句永远不会再尝试。
     if (count <= 0) return;
 
-    const { provider, preset } = await getActiveConfiguration();
+    let configuration: Awaited<ReturnType<typeof getActiveConfiguration>>;
+    try {
+      configuration = await getActiveConfiguration();
+    } catch (error) {
+      logger.error("读取预取配置失败", error);
+      return;
+    }
+    this.prefetchKey = key;
+    const { provider, preset } = configuration;
     const ids = { providerId: provider.id, voicePresetId: preset.id };
-    for (
-      let index = currentOrdinal + 1;
-      index <= Math.min(currentOrdinal + count, state.segments.length - 1);
-      index++
-    ) {
+    const ordinals = getPrefetchOrdinals(currentOrdinal, state.segments.length, count);
+    for (const index of ordinals) {
       const segment = state.segments[index];
       if (!segment || !isCurrentSession(sessionId)) return;
       try {

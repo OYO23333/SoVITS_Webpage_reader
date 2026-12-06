@@ -5,7 +5,6 @@ import { getCachedAudio, putCachedAudio } from "@/core/cache/audio-cache";
 import { createCacheKey } from "@/core/cache/cache-key";
 import { evictLeastRecentlyUsed } from "@/core/cache/eviction-policy";
 import { withRetry } from "@/core/queue/retry-policy";
-import { sha256 } from "@/core/segmentation/fingerprint";
 import { getSettings } from "@/services/settings-service";
 import { AppError, toErrorSummary } from "@/utils/errors";
 import { logger } from "@/utils/logger";
@@ -62,7 +61,7 @@ export async function synthesizeSegment(
   const { provider, preset } = ids
     ? await getConfiguration(ids.providerId, ids.voicePresetId)
     : await getActiveConfiguration();
-  const { cacheKey, requestFingerprint } = await createCacheKey(provider, preset, text);
+  const { cacheKey } = await createCacheKey(provider, preset, text);
   const cached = await getCachedAudio(cacheKey);
   if (cached) {
     retainSessionCacheKeys(context?.playbackSessionId, [cacheKey]);
@@ -99,8 +98,6 @@ export async function synthesizeSegment(
       providerId: provider.id,
       voicePresetId: preset.id,
       voicePresetRevision: preset.revision,
-      textHash: await sha256(text),
-      requestFingerprint,
       ...audio,
       createdAt: Date.now(),
       lastUsedAt: Date.now(),

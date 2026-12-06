@@ -1,6 +1,7 @@
 import type { ProviderConfig, VoiceInfo } from "@/types/provider";
 import { AppError } from "@/utils/errors";
 import { apiFetch } from "./api-client";
+import { readBodyBytes } from "./read-body";
 
 const MAX_VOICES_BODY_BYTES = 512 * 1024;
 
@@ -45,10 +46,12 @@ async function readJsonBody(response: Response): Promise<unknown> {
   if (Number.isFinite(contentLength) && contentLength > MAX_VOICES_BODY_BYTES) {
     throw new AppError("INVALID_VOICES", "角色列表响应超过 512 KB，已拒绝读取");
   }
-  const text = await response.text();
-  if (text.length > MAX_VOICES_BODY_BYTES) {
-    throw new AppError("INVALID_VOICES", "角色列表响应超过 512 KB，已拒绝读取");
-  }
+  const bytes = await readBodyBytes(
+    response,
+    MAX_VOICES_BODY_BYTES,
+    () => new AppError("INVALID_VOICES", "角色列表响应超过 512 KB，已拒绝读取"),
+  );
+  const text = new TextDecoder().decode(bytes);
   try {
     return JSON.parse(text) as unknown;
   } catch {

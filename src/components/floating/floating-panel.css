@@ -19,6 +19,12 @@
   right: auto;
   bottom: auto;
 }
+/* 拖动后面板由组件按视口固定定位并夹取，避免靠近边缘时溢出。 */
+.reader-floating--moved .reader-floating__panel {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+}
 .reader-floating button {
   font: inherit;
   cursor: pointer;
