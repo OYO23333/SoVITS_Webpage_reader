@@ -31,7 +31,7 @@ entrypoints ──> components ──> stores
 - `providers` 不处理 UI，也不控制播放器。
 - `storage` 不依赖 React 或 Chrome 页面 API。
 - `core/segmentation`、`core/settings`、`core/history` 保持纯函数，可直接单测。
-- `core/playback` 是播放领域状态机；I/O 通过 `services`（合成、Offscreen、持久化）完成。
+- `core/playback` 是播放领域状态机；I/O 通过 `services`（合成、Offscreen）与 `core/playback/playback-persistence`（storage.session/local）完成。
 - 内容脚本不直接请求 TTS；TTS 请求只从 Background 发出。
 
 ## 入口与职责
@@ -65,18 +65,18 @@ src/
 │  ├─ history/            HistoryPanel
 │  └─ provider/           OptionsPanel / AdvancedParamsPanel
 ├─ core/
-│  ├─ extraction/         Readability 清洗；sanitize/site-rules 为预留能力
+│  ├─ extraction/         Readability 清洗与正文块提取
 │  ├─ segmentation/       分句、长句拆分、规范化、指纹
 │  ├─ history/            历史条数与摘要策略
 │  ├─ settings/           推理参数规范化
-│  ├─ playback/           控制器、运行时状态、恢复、副作用、高亮载荷
+│  ├─ playback/           控制器、运行时状态、恢复、持久化出口、副作用、高亮载荷
 │  ├─ queue/              串行队列、调度、重试、预取、会话注册
 │  └─ cache/              cacheKey、音频读写、LRU
-├─ providers/gpt-sovits/  adapter / api-client / fabric-client / mapper / parser
+├─ providers/gpt-sovits/  adapter / api-client / fabric-client / mapper / parser / read-body
 ├─ services/              article / synthesis / settings / playback-gateway /
 │                         offscreen / permission / voice-test / tab-reading
 ├─ storage/               db / schema / migrations / repositories
-├─ messaging/             protocol / client / events / handlers
+├─ messaging/             protocol / client / events / content-events / handlers
 ├─ stores/                player-store / reader-store / use-playback-progress
 └─ types/ utils/
 ```

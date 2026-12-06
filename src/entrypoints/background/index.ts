@@ -12,12 +12,9 @@ import { testVoice } from "@/services/voice-test-service";
 import { getArticle, getSegments, listArticles } from "@/storage/repositories/article-repository";
 import { recoverInterruptedJobs } from "@/storage/repositories/progress-repository";
 import { playbackController } from "@/core/playback/playback-controller";
+import { readLastPlayback } from "@/core/playback/playback-persistence";
 import { clearAudioCache, getCacheUsage } from "@/core/cache/audio-cache";
-import {
-  clearSegmentHistory,
-  listArticleHistory,
-  listSegmentHistory,
-} from "@/storage/repositories/history-repository";
+import { listArticleHistory, listSegmentHistory } from "@/storage/repositories/history-repository";
 import { logger } from "@/utils/logger";
 
 export default defineBackground(() => {
@@ -37,11 +34,10 @@ export default defineBackground(() => {
     "options/open": () => chrome.runtime.openOptionsPage(),
     "article/last": async () => {
       // 优先最近编辑/保存的文章，避免 lastPlayback 把刚保存但未播放的文章遮住。
-      const latest = (await listArticles()).slice(0, 1);
+      const latest = await listArticles(1);
       if (latest.length) return latest;
-      const result = await chrome.storage.local.get("lastPlayback");
-      const articleId = (result.lastPlayback as { articleId?: string } | undefined)?.articleId;
-      const article = articleId ? await getArticle(articleId) : undefined;
+      const last = await readLastPlayback();
+      const article = last ? await getArticle(last.articleId) : undefined;
       return article ? [article] : [];
     },
     "article/get": async ({ articleId }) => {

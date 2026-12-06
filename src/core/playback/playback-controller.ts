@@ -14,6 +14,11 @@ import type { AppSettings } from "@/types/settings";
 import { announcePlayback } from "@/messaging/events";
 import { SerialScheduler } from "@/core/queue/synthesis-scheduler";
 import { SerialQueue } from "@/core/queue/serial-queue";
+import {
+  PlaybackPersistence,
+  readLastPlayback,
+  writeLastPlayback,
+} from "@/core/playback/playback-persistence";
 import { SessionRegistry } from "@/core/queue/session-registry";
 import { PlaybackRuntimeState } from "@/core/playback/playback-runtime-state";
 import { PlaybackEffects, type PlaybackEffectsState } from "@/core/playback/playback-effects";
@@ -40,7 +45,6 @@ import { toUserMessage } from "@/utils/error-messages";
 import { AppError } from "@/utils/errors";
 import { logger } from "@/utils/logger";
 
-const ACTIVE_PLAYBACK_KEY = "reader:activePlayback";
 const OFFSET_PERSIST_INTERVAL_MS = 5_000;
 
 export class PlaybackController extends PlaybackRuntimeState {
@@ -48,7 +52,7 @@ export class PlaybackController extends PlaybackRuntimeState {
   private scheduler = new SerialScheduler();
   private effects = new PlaybackEffects(this.scheduler);
   private restorePromise: Promise<void> | undefined;
-  private persistenceQueue = new SerialQueue();
+  private persistence = new PlaybackPersistence();
   private startQueue = new SerialQueue();
   private startSequence = 0;
   /** 同一 session 的最新目标句，供 ended 在途时接续，避免卡在 loading。 */
@@ -68,8 +72,7 @@ export class PlaybackController extends PlaybackRuntimeState {
   private async restoreFromStorage(): Promise<void> {
     if (this.sessionId) return;
     try {
-      const stored = await chrome.storage.session.get(ACTIVE_PLAYBACK_KEY);
-      const active = stored[ACTIVE_PLAYBACK_KEY];
+      const active = await this.persistence.readActive();
       if (isResumablePlayback(active)) {
         const segments = await getSegments(active.articleId);
         if (segments.length && !this.sessionId) {
@@ -82,6 +85,7 @@ export class PlaybackController extends PlaybackRuntimeState {
           this.segments = restored.segments;
           this.ordinal = restored.ordinal;
           this.status = restored.status;
+          this.pauseRequested = restored.status === "paused";
           this.tabId = restored.tabId;
           this.error = undefined;
           this.segmentOffsetMs = restored.segmentOffsetMs;
@@ -101,7 +105,11 @@ export class PlaybackController extends PlaybackRuntimeState {
           );
           this.publish();
           if (restored.status === "loading") {
-            if (wasCacheDeleted(restored.activeCacheKey ?? "")) {
+            // 内存里的删除标记在 SW 回收后会丢失，恢复时以 IndexedDB 实际记录为准。
+            const stillCached = restored.activeCacheKey
+              ? await hasCachedAudio(restored.activeCacheKey)
+              : false;
+            if (!stillCached || wasCacheDeleted(restored.activeCacheKey ?? "")) {
               this.activeCacheKey = undefined;
               this.activeCacheGeneration = getCacheGeneration();
               this.activeOrdinal = -1;
@@ -133,21 +141,17 @@ export class PlaybackController extends PlaybackRuntimeState {
       activeSpeedFactor: this.activeSpeedFactor,
     });
     if (!active) return;
-    void this.persistenceQueue.run(() =>
-      chrome.storage.session.set({ [ACTIVE_PLAYBACK_KEY]: active }),
-    );
+    this.persistence.writeActive(active);
   }
 
   private clearPersisted(): void {
-    void this.persistenceQueue.run(() => chrome.storage.session.remove(ACTIVE_PLAYBACK_KEY));
+    this.persistence.clearActive();
   }
 
   /** SW 冷启动后没有任何持久化会话时，用最近一次文章状态作为续播入口。 */
   private async restoreLastState(): Promise<void> {
-    const result = await chrome.storage.local.get("lastPlayback");
-    const last = result.lastPlayback as
-      { articleId: string; currentOrdinal: number; tabId?: number } | undefined;
-    if (!last?.articleId) return;
+    const last = await readLastPlayback();
+    if (!last) return;
     const state = await getPlaybackState(last.articleId);
     if (!state || state.completed) return;
     const [segments, article] = await Promise.all([
@@ -167,15 +171,11 @@ export class PlaybackController extends PlaybackRuntimeState {
 
   private rememberLast(): void {
     if (!this.articleId) return;
-    void chrome.storage.local
-      .set({
-        lastPlayback: {
-          articleId: this.articleId,
-          currentOrdinal: this.ordinal,
-          ...(this.tabId !== undefined ? { tabId: this.tabId } : {}),
-        },
-      })
-      .catch(() => undefined);
+    writeLastPlayback({
+      articleId: this.articleId,
+      currentOrdinal: this.ordinal,
+      ...(this.tabId !== undefined ? { tabId: this.tabId } : {}),
+    });
   }
 
   async start(articleId: string, startOrdinal = 0, tabId?: number): Promise<PlaybackProgress> {
