@@ -9,7 +9,6 @@ export type MessageMap = {
     request: ArticleInput;
     response: { articleId: string; segmentCount: number };
   };
-  "article/list": { request: undefined; response: import("@/types/article").Article[] };
   "article/get": {
     request: { articleId: string };
     response: {
@@ -66,7 +65,6 @@ export type MessageMap = {
     request: { limit: number };
     response: import("@/types/history").SegmentHistoryItem[];
   };
-  "history/segments/clear": { request: undefined; response: void };
   "offscreen/play": {
     request: {
       cacheKey: string;

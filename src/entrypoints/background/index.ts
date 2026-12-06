@@ -25,7 +25,6 @@ export default defineBackground(() => {
 
   registerMessageHandler({
     "article/create": (input) => createArticle(input),
-    "article/list": () => listArticles(),
     "workbench/open": async ({ articleId, tabId }) => {
       const params = new URLSearchParams();
       if (articleId) params.set("articleId", articleId);
@@ -81,7 +80,6 @@ export default defineBackground(() => {
     "settings/update": (patch) => updateSettings(patch),
     "history/articles": ({ limit }) => listArticleHistory(limit),
     "history/segments": ({ limit }) => listSegmentHistory(limit),
-    "history/segments/clear": () => clearSegmentHistory(),
     "offscreen/event": (payload) => playbackController.handleOffscreenEvent(payload),
     // offscreen/play、offscreen/control、offscreen/voice-test 只由 Offscreen 监听。
   });

@@ -6,25 +6,26 @@ export async function listArticleHistory(limit: number): Promise<ArticleHistoryI
   const safeLimit = clampHistoryLimit(limit);
   if (!isHistoryEnabled(safeLimit)) return [];
 
-  // 只保存、从未播放的文章不应出现在朗读历史里，因此分页取到够 limit 为止，
-  // 不能先截一个固定条数再过滤，否则更早播放过的文章会消失。
+  // 历史以播放状态为准：先扫轻量的 playbackStates（不含正文），再按 id 取文章。
+  // 反过来按 articles 分页会把每页 100 篇的 rawText 全读进内存，长文章下开销很大。
   const pageSize = 100;
   const items: ArticleHistoryItem[] = [];
   let offset = 0;
 
   while (items.length < safeLimit) {
-    const articles = await db.articles
-      .orderBy("lastOpenedAt")
+    const states = await db.playbackStates
+      .orderBy("updatedAt")
       .reverse()
       .offset(offset)
       .limit(pageSize)
       .toArray();
-    if (!articles.length) break;
+    if (!states.length) break;
 
-    const states = await db.playbackStates.bulkGet(articles.map((article) => article.id));
-    articles.forEach((article, index) => {
-      const state = states[index];
-      if (!state?.sessionId || state.historyHidden) return;
+    const visible = states.filter((state) => state.sessionId && !state.historyHidden);
+    const articles = await db.articles.bulkGet(visible.map((state) => state.articleId));
+    visible.forEach((state, index) => {
+      const article = articles[index];
+      if (!article) return;
       items.push({
         articleId: article.id,
         title: article.title,
@@ -36,8 +37,8 @@ export async function listArticleHistory(limit: number): Promise<ArticleHistoryI
       });
     });
 
-    offset += articles.length;
-    if (articles.length < pageSize) break;
+    offset += states.length;
+    if (states.length < pageSize) break;
   }
 
   return items.slice(0, safeLimit);
@@ -107,8 +108,4 @@ async function trimSegmentHistory(limit: number): Promise<void> {
     .offset(limit)
     .primaryKeys();
   if (staleKeys.length) await db.segmentHistory.bulkDelete(staleKeys);
-}
-
-export async function clearSegmentHistory(): Promise<void> {
-  await db.segmentHistory.clear();
 }
