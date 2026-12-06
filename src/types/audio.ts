@@ -13,8 +13,6 @@ export interface AudioCacheRecord {
   providerId: string;
   voicePresetId: string;
   voicePresetRevision: number;
-  textHash: string;
-  requestFingerprint: string;
   mimeType: AudioMimeType;
   blob: Blob;
   byteSize: number;

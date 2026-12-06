@@ -1,5 +1,6 @@
 import type { SynthesizeResult } from "@/types/audio";
 import { AppError } from "@/utils/errors";
+import { readBodyBytes } from "./read-body";
 
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
 
@@ -9,11 +10,12 @@ export async function parseAudioResponse(response: Response): Promise<Synthesize
   if (Number.isFinite(contentLength) && contentLength > MAX_AUDIO_BYTES) {
     throw new AppError("AUDIO_TOO_LARGE", "音频响应超过 64 MB，已拒绝读取。");
   }
-  const blob = await response.blob();
-  if (blob.size > MAX_AUDIO_BYTES) {
-    throw new AppError("AUDIO_TOO_LARGE", "音频响应超过 64 MB，已拒绝缓存。");
-  }
-  const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  const body = await readBodyBytes(
+    response,
+    MAX_AUDIO_BYTES,
+    () => new AppError("AUDIO_TOO_LARGE", "音频响应超过 64 MB，已拒绝读取。"),
+  );
+  const bytes = new Uint8Array(body, 0, Math.min(body.byteLength, 16));
   const isWav =
     String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
     String.fromCharCode(...bytes.slice(8, 12)) === "WAVE";
@@ -32,8 +34,8 @@ export async function parseAudioResponse(response: Response): Promise<Synthesize
     );
   }
   return {
-    blob: blob.slice(0, blob.size, "audio/wav"),
+    blob: new Blob([body], { type: "audio/wav" }),
     mimeType: "audio/wav",
-    byteSize: blob.size,
+    byteSize: body.byteLength,
   };
 }

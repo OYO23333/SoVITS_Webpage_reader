@@ -26,8 +26,6 @@ function record(cacheKey: string, byteSize = 100, lastUsedAt = 1): AudioCacheRec
     providerId: "provider",
     voicePresetId: "preset",
     voicePresetRevision: 1,
-    textHash: cacheKey,
-    requestFingerprint: cacheKey,
     blob: new Blob(["wav"]),
     mimeType: "audio/wav",
     byteSize,
