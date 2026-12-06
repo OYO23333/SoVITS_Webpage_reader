@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendMessage } from "@/messaging/client";
-import { usePlayerStore } from "@/stores/player-store";
+import { usePlaybackProgress } from "@/stores/use-playback-progress";
 import { useReaderStore } from "@/stores/reader-store";
 import { ArticleEditor } from "@/components/reader/ArticleEditor";
 import { SegmentList } from "@/components/reader/SegmentList";
@@ -29,7 +29,7 @@ export default function App() {
   const [error, setError] = useState("");
   const busyRef = useRef(false);
   const requestedArticleId = useRef(new URLSearchParams(location.search).get("articleId"));
-  const { progress, setProgress } = usePlayerStore();
+  const progress = usePlaybackProgress((message) => setError(message));
   const { tab, setTab } = useReaderStore();
 
   const loadArticle = useCallback(async (id: string) => {
@@ -52,16 +52,7 @@ export default function App() {
             article ? loadArticle(article.id) : undefined,
           )
     ).catch((cause) => setError(toUserMessage(cause)));
-    void sendMessage("playback/get", undefined)
-      .then(setProgress)
-      .catch((cause) => setError(toUserMessage(cause)));
-    const listener = (message: { type?: string; payload?: typeof progress }) => {
-      if (message.type === "reader:playback-changed" && message.payload)
-        setProgress(message.payload);
-    };
-    chrome.runtime.onMessage.addListener(listener);
-    return () => chrome.runtime.onMessage.removeListener(listener);
-  }, [loadArticle, setProgress]);
+  }, [loadArticle]);
 
   async function withBusy(task: () => Promise<void>): Promise<void> {
     if (busyRef.current) return;
@@ -111,6 +102,8 @@ export default function App() {
       await sendMessage("playback/start", {
         articleId: item.articleId,
         startOrdinal: item.status === "completed" ? 0 : item.currentOrdinal,
+        // 从历史打开时保留来源标签页，高亮与浮层才能继续联动。
+        ...(tabId !== undefined ? { tabId } : {}),
       });
     });
   }
@@ -121,6 +114,7 @@ export default function App() {
       await sendMessage("playback/start", {
         articleId: item.articleId,
         startOrdinal: item.ordinal,
+        ...(tabId !== undefined ? { tabId } : {}),
       });
     });
   }

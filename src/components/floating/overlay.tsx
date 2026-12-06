@@ -44,12 +44,9 @@ export function hideReaderOverlay(): void {
 }
 
 function ReaderOverlay() {
-  const [error, setError] = useState("");
-  const onError = useCallback((message: string) => setError(toUserMessage(message)), []);
-  const progress = usePlaybackProgress(onError);
-  useEffect(() => {
-    if (error) console.error("[Reader]", toUserMessage(error));
-  }, [error]);
+  // 播放快照由 FloatingReadingPanel 内的唯一订阅写入 store，这里只读取，
+  // 避免浮层在同一页面注册两个 reader:playback-changed 监听器。
+  const progress = usePlayerStore((state) => state.progress);
   return (
     <FloatingReadingPanel
       {...(progress.articleTitle ? { articleTitle: progress.articleTitle } : {})}
@@ -57,7 +54,7 @@ function ReaderOverlay() {
         void sendMessage("workbench/open", {
           ...(progress.articleId ? { articleId: progress.articleId } : {}),
           ...(progress.tabId !== undefined ? { tabId: progress.tabId } : {}),
-        });
+        }).catch((error: unknown) => console.error("[Reader] 打开工作台失败", error));
       }}
     />
   );

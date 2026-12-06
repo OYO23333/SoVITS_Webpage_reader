@@ -3,9 +3,16 @@ import { fingerprint } from "@/core/segmentation/fingerprint";
 import { SEGMENTER_VERSION } from "@/core/segmentation/constants";
 import { normalizeText } from "@/core/segmentation/normalize";
 
+/** 缓存键算法版本。指纹字段或编码方式变化时必须递增，让旧键自然失效。 */
+const CACHE_VERSION = 3;
+
 export async function createCacheKey(provider: ProviderConfig, preset: VoicePreset, text: string) {
+  // 只做一次 SHA-256：cacheVersion 与全部指纹字段进同一个对象，
+  // 之前「先指纹 request、再指纹 requestFingerprint」每句多算一次哈希。
   const request = {
+    cacheVersion: CACHE_VERSION,
     providerType: provider.type,
+    providerBaseUrl: provider.baseUrl.replace(/\/+$/, ""),
     apiProfile: provider.apiProfile,
     normalizedText: normalizeText(text),
     voicePresetId: preset.id,
@@ -22,9 +29,6 @@ export async function createCacheKey(provider: ProviderConfig, preset: VoicePres
     inferenceParams: preset.inferenceParams,
     segmenterVersion: SEGMENTER_VERSION,
   };
-  const requestFingerprint = await fingerprint(request);
-  return {
-    cacheKey: await fingerprint({ cacheVersion: 1, requestFingerprint }),
-    requestFingerprint,
-  };
+  const cacheKey = await fingerprint(request);
+  return { cacheKey, requestFingerprint: cacheKey };
 }

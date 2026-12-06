@@ -67,6 +67,43 @@ describe("悬浮朗读控件", () => {
     expect(root.classList.contains("reader-floating--moved")).toBe(true);
   });
 
+  it("拖到视口右上角后展开，面板仍被夹在视口内", () => {
+    const { container } = render(<FloatingReadingPanel />);
+    const view = within(container);
+    const root = container.firstElementChild as HTMLElement;
+    const icon = view.getByRole("button", { name: "打开阅读器" });
+    Object.defineProperty(icon, "setPointerCapture", { value: vi.fn() });
+    root.getBoundingClientRect = () =>
+      ({
+        left: 100,
+        top: 100,
+        right: 158,
+        bottom: 158,
+        width: 58,
+        height: 58,
+        x: 100,
+        y: 100,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    fireEvent(
+      icon,
+      new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 120, clientY: 120 }),
+    );
+    fireEvent(
+      icon,
+      new MouseEvent("pointermove", { bubbles: true, clientX: 5000, clientY: -1000 }),
+    );
+    fireEvent(icon, new MouseEvent("pointerup", { bubbles: true, clientX: 5000, clientY: -1000 }));
+    // 第一次 click 被拖拽标记消费，第二次才真正展开。
+    fireEvent.click(icon);
+    fireEvent.click(icon);
+
+    const panel = view.getByRole("region", { name: "阅读器面板" });
+    expect(panel.style.left).toBe("624px");
+    expect(panel.style.top).toBe("86px");
+    expect(panel.style.maxHeight).toBe("650px");
+  });
+
   it("拖动后不会因为 click 事件而额外打开面板", () => {
     const { container } = render(<FloatingReadingPanel />);
     const view = within(container);

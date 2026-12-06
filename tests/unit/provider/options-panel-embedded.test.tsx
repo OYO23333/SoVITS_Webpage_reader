@@ -15,6 +15,10 @@ describe("浮层内嵌声音设置", () => {
   beforeEach(() => {
     vi.stubGlobal("chrome", {
       runtime: { onMessage: { addListener: vi.fn(), removeListener: vi.fn() } },
+      permissions: {
+        contains: vi.fn(() => Promise.resolve(true)),
+        request: vi.fn(() => Promise.resolve(true)),
+      },
     });
     sendMessageMock.mockImplementation(async (type: string) => {
       if (type === "config/get") {

@@ -59,7 +59,7 @@ export async function requestOffscreenControl(
   try {
     return await raceWithAbort(
       chrome.runtime.sendMessage({
-        protocolVersion: 1,
+        protocolVersion: PROTOCOL_VERSION,
         type: "offscreen/control",
         requestId: crypto.randomUUID(),
         payload,
@@ -81,7 +81,7 @@ export function requestOffscreenPlay(
 ): Promise<OffscreenPlayResult | undefined> {
   return raceWithAbort(
     chrome.runtime.sendMessage({
-      protocolVersion: 1,
+      protocolVersion: PROTOCOL_VERSION,
       type: "offscreen/play",
       requestId: crypto.randomUUID(),
       payload,

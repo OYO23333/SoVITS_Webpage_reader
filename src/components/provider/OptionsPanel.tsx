@@ -389,7 +389,10 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
             min="0"
             max="50"
             value={historyLimit}
-            onChange={(event) => setHistoryLimit(Number(event.target.value))}
+            onChange={(event) => {
+              historyLimitDirty.current = true;
+              setHistoryLimit(Number(event.target.value));
+            }}
             onBlur={(event) => void changeHistoryLimit(Number(event.target.value))}
             onKeyDown={(event) => {
               if (event.key === "Enter") {

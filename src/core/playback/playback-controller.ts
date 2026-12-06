@@ -214,6 +214,8 @@ export class PlaybackController extends PlaybackRuntimeState {
     const session = this.sessions.start();
     this.sessionId = session.id;
     this.tabId = tabId;
+    // 新会话代表一次全新的播放意图；旧会话遗留的暂停标记不能带进来。
+    this.pauseRequested = false;
     if (previousTabId !== undefined && previousTabId !== tabId) this.clearHighlight(previousTabId);
     this.articleId = articleId;
     this.articleTitle = article.title;
@@ -244,21 +246,20 @@ export class PlaybackController extends PlaybackRuntimeState {
     this.persistActive();
     void this.run(session.id, session.signal);
     const snapshot = this.publish();
-    await this.persistenceQueue.whenIdle();
+    await this.persistence.whenIdle();
     return snapshot;
   }
 
   private async run(sessionId: string, signal: AbortSignal): Promise<void> {
     if (this.runningSessionId === sessionId) {
       this.pendingOrdinal = this.ordinal;
-      this.pauseRequested = false;
-      // 合成期间用户主动暂停保持 paused；冷启动 loading 则应恢复原播放意图。
+      // 同一会话已有 run 在途：只记录待接续的序号，不能清掉用户刚按下的暂停意图，
+      // 否则 finally 里的接续 run 会把音频自动播放出来。
       this.status = this.pauseRequested ? "paused" : "loading";
       this.publish();
       return;
     }
     this.pendingOrdinal = undefined;
-    this.pauseRequested = false;
     const session = this.sessions.continue(sessionId);
     if (!session) return;
     this.runningSessionId = sessionId;
@@ -428,12 +429,14 @@ export class PlaybackController extends PlaybackRuntimeState {
         this.activeOrdinal = -1;
       }
       this.segmentOffsetMs = request.offsetMs ?? 0;
-      this.persistActive();
       if (request.ordinal === this.activeOrdinal && this.activeCacheKey) {
         this.effects.record(request.ordinal, this.activeCacheKey, this.effectsState());
       }
       if (this.articleId && Date.now() - this.lastPersistedOffsetAt >= OFFSET_PERSIST_INTERVAL_MS) {
         this.lastPersistedOffsetAt = Date.now();
+        // Offscreen 每秒发一次 timeupdate；每次都写 storage.session 会让 SW 反复落盘。
+        // 快照与阅读进度共用同一个节流窗口，状态变化仍由 publish() 立即持久化。
+        this.persistActive();
         await updatePlaybackState(this.articleId, {
           segmentOffsetMs: this.segmentOffsetMs,
           currentOrdinal: this.ordinal,
@@ -572,7 +575,11 @@ export class PlaybackController extends PlaybackRuntimeState {
     if (!sessionId || !session || !segment) return;
     // 合成尚未完成时，run() 还在进行；这里只恢复意图，播放由原 run 完成。
     if (this.runningSessionId === sessionId) {
-      this.status = "playing";
+      // 必须同时清掉暂停意图：在途 run 与接续 run 都按它决定是否自动播放。
+      // 合成尚未完成时仍处于 loading，不能提前显示“播放中”；真正的 playing
+      // 由 run() 在 Offscreen 确认播放后写入。
+      this.pauseRequested = false;
+      this.status = "loading";
       this.publish();
       return;
     }
@@ -597,7 +604,11 @@ export class PlaybackController extends PlaybackRuntimeState {
     ) {
       this.segmentOffsetMs = current.offsetMs;
       this.status = "playing";
-      await updatePlaybackState(this.articleId, { status: "playing", segmentOffsetMs: offsetMs });
+      // 持久化必须写 Offscreen 的真实偏移；写回旧值会让暂停恢复进度回退。
+      await updatePlaybackState(this.articleId, {
+        status: "playing",
+        segmentOffsetMs: current.offsetMs,
+      });
       this.publish();
       return;
     }

@@ -41,10 +41,12 @@ export class AudioPlayer {
     chrome.runtime.onMessage.addListener(
       (
         message: { protocolVersion?: number; type?: string; payload?: unknown },
-        _sender,
+        sender,
         sendResponse,
       ) => {
-        if (message.protocolVersion !== 1) return;
+        if (message.protocolVersion !== PROTOCOL_VERSION) return;
+        // 播放/试听只允许扩展自身上下文发起；内容脚本（sender.tab 存在）不能直接驱动 Offscreen。
+        if (!isExtensionContext(sender)) return;
         if (message.type === "offscreen/play") {
           const request = message.payload as PlayRequest;
           void this.play(request)
