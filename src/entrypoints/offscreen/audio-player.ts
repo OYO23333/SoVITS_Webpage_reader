@@ -1,5 +1,9 @@
 import { db } from "@/storage/db";
+import { isVoiceTestCacheKey } from "@/core/cache/voice-test-key";
 import { sendMessage } from "@/messaging/client";
+import { PROTOCOL_VERSION } from "@/messaging/protocol";
+import { VOICE_TEST_ERROR } from "@/messaging/events";
+import { isExtensionContext } from "@/messaging/handlers/register";
 import { AppError } from "@/utils/errors";
 import { toUserMessage } from "@/utils/error-messages";
 
@@ -74,8 +78,12 @@ export class AudioPlayer {
           return true;
         }
         if (message.type === "offscreen/voice-test") {
-          const request = message.payload as { cacheKey: string };
-          void this.playTest(request.cacheKey).catch((error) => {
+          const cacheKey = (message.payload as { cacheKey?: unknown } | undefined)?.cacheKey;
+          if (!isVoiceTestCacheKey(cacheKey)) {
+            void this.emitVoiceTestError("试听请求无效");
+            return;
+          }
+          void this.playTest(cacheKey).catch((error) => {
             console.error("[Reader] 试听失败", error);
             void this.emitVoiceTestError(toUserMessage(error));
           });
@@ -188,8 +196,8 @@ export class AudioPlayer {
   private async emitVoiceTestError(error: string): Promise<void> {
     await chrome.runtime
       .sendMessage({
-        protocolVersion: 1,
-        type: "reader:voice-test-error",
+        protocolVersion: PROTOCOL_VERSION,
+        type: VOICE_TEST_ERROR,
         requestId: crypto.randomUUID(),
         payload: { error },
       })
@@ -209,6 +217,7 @@ export class AudioPlayer {
   }
 
   private async playTest(cacheKey: string): Promise<void> {
+    if (!isVoiceTestCacheKey(cacheKey)) throw new AppError("INVALID_CACHE_KEY", "试听缓存键无效");
     this.stopTest(true);
     const sequence = ++this.testPlaySequence;
     const record = await db.audioCache.get(cacheKey);
@@ -252,6 +261,7 @@ export class AudioPlayer {
   }
 
   private async deleteTestCache(cacheKey: string): Promise<void> {
+    if (!isVoiceTestCacheKey(cacheKey)) return;
     await db.transaction("rw", [db.audioCache, db.audioCacheMeta], async () => {
       await db.audioCache.delete(cacheKey);
       await db.audioCacheMeta.delete(cacheKey);
