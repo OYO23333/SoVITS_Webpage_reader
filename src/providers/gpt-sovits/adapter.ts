@@ -8,6 +8,8 @@ import type {
 } from "@/types/provider";
 import { AppError } from "@/utils/errors";
 import { toUserMessage } from "@/utils/error-messages";
+import { isProfileMatched } from "@/utils/error-catalog";
+import { formatBytes } from "@/utils/format";
 import { apiFetch } from "./api-client";
 import { listFabricVoices } from "./fabric-client";
 import { mapFabricSpeechRequest, mapSynthesizeRequest } from "./request-mapper";
@@ -15,23 +17,6 @@ import { parseAudioResponse } from "./response-parser";
 import { assertWeightsSupported } from "./weight-controller";
 
 const CONNECTION_TEST_TEXT = "你好，这是连接测试。";
-
-function formatBytes(bytes: number): string {
-  return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
-}
-
-/** 走到这些错误说明路由和鉴权已通过，是请求内容或运行环境的问题。 */
-function isProfileMatched(code: string | undefined): boolean {
-  if (!code) return false;
-  if (code.startsWith("UPSTREAM_")) return true;
-  if (code === "VOICE_NOT_SELECTED" || code === "VOICE_NOT_FOUND") return true;
-  if (code === "TIMEOUT") return true;
-  if (code === "INVALID_AUDIO" || code === "UNVERIFIED_AUDIO_FORMAT") return false;
-  if (code === "AUDIO_TOO_LARGE" || code === "INVALID_VOICES" || code === "NO_VOICES") return false;
-  if (code === "HTTP_404" || code === "HTTP_405") return false;
-  if (code.startsWith("HTTP_4")) return false;
-  return true;
-}
 
 export class GptSovitsProvider implements TTSProvider {
   readonly type = "gpt-sovits" as const;
