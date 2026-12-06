@@ -1,10 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { sendMessage } from "@/messaging/client";
+import { VOICE_TEST_ERROR } from "@/messaging/events";
 import { parseBaseUrl } from "@/services/permission-service";
 import { AdvancedParamsPanel } from "@/components/provider/AdvancedParamsPanel";
 import { clampHistoryLimit } from "@/core/history/history-policy";
 import { normalizePresetForSave } from "@/core/settings/inference-params";
+import { nextPresetRevision } from "@/core/settings/preset-revision";
 import { toUserMessage } from "@/utils/error-messages";
+import { formatBytes } from "@/utils/format";
 import { DEFAULT_PRESET, DEFAULT_PROVIDER, DEFAULT_SETTINGS } from "@/types/settings";
 import type { ApiProfile, ProviderConfig, VoiceInfo, VoicePreset } from "@/types/provider";
 import "./options-panel.css";
@@ -22,6 +25,8 @@ const PROFILE_DEFAULT_URL: Record<ApiProfile, string> = {
 export default function OptionsPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const [provider, setProvider] = useState<ProviderConfig>({ ...DEFAULT_PROVIDER });
   const [preset, setPreset] = useState<VoicePreset>({ ...DEFAULT_PRESET });
+  /** 已持久化的预设；保存时用它判断合成字段是否真的变化。 */
+  const [savedPreset, setSavedPreset] = useState<VoicePreset | undefined>(undefined);
   const [voices, setVoices] = useState<VoiceInfo[]>([]);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voicesLoadedBaseUrl, setVoicesLoadedBaseUrl] = useState("");
@@ -33,16 +38,13 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
   });
   const [cacheBusy, setCacheBusy] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(DEFAULT_SETTINGS.historyLimit);
+  // 初始 settings/get 可能晚于用户输入返回，不能把已编辑的值覆盖回旧设置。
+  const historyLimitDirty = useRef(false);
   const isFabric = provider.apiProfile === "gpt-sovits-fabric-v1";
-
-  function formatBytes(bytes: number): string {
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  }
 
   useEffect(() => {
     const listener = (message: { type?: string; payload?: { error?: string } }) => {
-      if (message.type === "reader:voice-test-error") {
+      if (message.type === VOICE_TEST_ERROR) {
         setMessage(`试听失败：${message.payload?.error ?? "音频无法播放，请清空缓存后重试。"}`);
       }
     };
@@ -70,6 +72,7 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
           : config.provider;
         setProvider(activeProvider);
         setPreset(isLegacyDemo ? { ...config.preset, voiceId: "", voiceName: "" } : config.preset);
+        setSavedPreset(config.preset);
         setVoicesLoadedBaseUrl(isLegacyDemo ? "" : config.provider.baseUrl);
         if (isLegacyDemo) setMessage("旧的示例地址尚未配置，请读取角色并保存。");
         if (activeProvider.apiProfile === "gpt-sovits-fabric-v1") {
@@ -90,16 +93,21 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
       const usage = await sendMessage("cache/usage", undefined).catch(() => undefined);
       if (usage) setCacheUsage(usage);
       const settings = await sendMessage("settings/get", undefined).catch(() => undefined);
-      if (settings) setHistoryLimit(settings.historyLimit);
+      if (settings && !historyLimitDirty.current) setHistoryLimit(settings.historyLimit);
     })();
   }, []);
 
-  function tryOrigin(value: string): string | undefined {
+  function tryServiceUrl(value: string): string | undefined {
     try {
-      return new URL(parseBaseUrl(value)).origin;
+      return parseBaseUrl(value);
     } catch {
       return undefined;
     }
+  }
+
+  function tryOrigin(value: string): string | undefined {
+    const serviceUrl = tryServiceUrl(value);
+    return serviceUrl ? new URL(serviceUrl).origin : undefined;
   }
 
   function updatePreset(patch: Partial<VoicePreset>): void {
@@ -121,8 +129,10 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
   }
 
   function changeBaseUrl(baseUrl: string): void {
-    const previous = tryOrigin(provider.baseUrl);
-    const next = tryOrigin(baseUrl);
+    // 必须比较完整服务地址而不是 origin：同一主机的 /v1 与 /v2 是不同接口，
+    // 旧角色 id 不能跨路径复用。
+    const previous = tryServiceUrl(provider.baseUrl);
+    const next = tryServiceUrl(baseUrl);
     setProvider({ ...provider, baseUrl });
     if (next !== previous || !next) {
       setVoices([]);
@@ -174,7 +184,7 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
     if (isFabric) {
       if (!preset.voiceId?.trim()) throw new Error("请先点击“读取角色”，选择一个 Fabric 角色");
       if (!voicesLoadedBaseUrl) throw new Error("请先读取当前服务的角色列表");
-      if (tryOrigin(provider.baseUrl) !== tryOrigin(voicesLoadedBaseUrl)) {
+      if (tryServiceUrl(provider.baseUrl) !== tryServiceUrl(voicesLoadedBaseUrl)) {
         throw new Error("服务地址已变更，请重新读取角色后再保存或试听");
       }
       return;
@@ -189,12 +199,15 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
     try {
       validate();
       await requestOrigin();
-      const normalized = normalizePresetForSave({
-        ...preset,
-        revision: preset.revision + 1,
-      });
-      await sendMessage("config/save", { provider, preset: normalized });
-      setPreset(normalized);
+      const normalized = normalizePresetForSave(preset);
+      // 只有合成相关字段真的变了才递增 revision，避免每次保存都作废全部音频缓存。
+      const next: VoicePreset = {
+        ...normalized,
+        revision: nextPresetRevision(savedPreset, normalized),
+      };
+      await sendMessage("config/save", { provider, preset: next });
+      setPreset(next);
+      setSavedPreset(next);
       setMessage("设置已保存。");
     } catch (error) {
       setMessage(toUserMessage(error));

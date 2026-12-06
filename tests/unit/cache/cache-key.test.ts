@@ -45,4 +45,20 @@ describe("音频缓存键", () => {
     expect(otherVoice.cacheKey).not.toBe(base.cacheKey);
     expect(revised.cacheKey).not.toBe(base.cacheKey);
   });
+
+  it("服务地址变化会使键失效，尾斜杠差异不会", async () => {
+    const base = await createCacheKey(provider, preset, "你好。");
+    const otherHost = await createCacheKey(
+      { ...provider, baseUrl: "http://127.0.0.1:9882/v1" },
+      preset,
+      "你好。",
+    );
+    const trailingSlash = await createCacheKey(
+      { ...provider, baseUrl: "http://127.0.0.1:9881/v1/" },
+      preset,
+      "你好。",
+    );
+    expect(otherHost.cacheKey).not.toBe(base.cacheKey);
+    expect(trailingSlash.cacheKey).toBe(base.cacheKey);
+  });
 });
