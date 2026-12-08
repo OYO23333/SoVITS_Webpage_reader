@@ -1,20 +1,25 @@
 import { db } from "@/storage/db";
 import { isVoiceTestCacheKey } from "@/core/cache/voice-test-key";
 import { sendMessage } from "@/messaging/client";
-import { PROTOCOL_VERSION } from "@/messaging/protocol";
+import { PROTOCOL_VERSION, type MessageMap } from "@/messaging/protocol";
 import { VOICE_TEST_ERROR } from "@/messaging/events";
-import { isExtensionContext } from "@/messaging/handlers/register";
+import { isSenderAllowed } from "@/messaging/sender-policy";
+import { validatePayload } from "@/messaging/validate";
 import { AppError } from "@/utils/errors";
 import { toUserMessage } from "@/utils/error-messages";
 
-interface PlayRequest {
-  cacheKey: string;
-  sessionId: string;
-  ordinal: number;
-  playbackRate: number;
-  volume: number;
-  autoPlay: boolean;
-  offsetMs?: number;
+type PlayRequest = MessageMap["offscreen/play"]["request"];
+
+const OFFSCREEN_MESSAGE_TYPES = [
+  "offscreen/play",
+  "offscreen/control",
+  "offscreen/voice-test",
+] as const;
+
+type OffscreenMessageType = (typeof OFFSCREEN_MESSAGE_TYPES)[number];
+
+function isOffscreenMessageType(type: string): type is OffscreenMessageType {
+  return (OFFSCREEN_MESSAGE_TYPES as readonly string[]).includes(type);
 }
 
 export class AudioPlayer {
@@ -49,45 +54,51 @@ export class AudioPlayer {
         sendResponse,
       ) => {
         if (message.protocolVersion !== PROTOCOL_VERSION) return;
+        if (typeof message.type !== "string" || !isOffscreenMessageType(message.type)) return;
         // 播放/试听只允许扩展自身上下文发起；内容脚本（sender.tab 存在）不能直接驱动 Offscreen。
-        if (!isExtensionContext(sender)) return;
-        if (message.type === "offscreen/play") {
-          const request = message.payload as PlayRequest;
-          void this.play(request)
+        if (!isSenderAllowed(message.type, sender)) return;
+        const type = message.type;
+        const payload = message.payload;
+
+        if (type === "offscreen/play") {
+          if (!validatePayload("offscreen/play", payload)) {
+            sendResponse({ applied: false, sessionId: "", ordinal: -1 });
+            return true;
+          }
+          void this.play(payload)
             .then((applied) =>
               sendResponse({
                 applied,
-                sessionId: request.sessionId,
-                ordinal: request.ordinal,
+                sessionId: payload.sessionId,
+                ordinal: payload.ordinal,
               }),
             )
             .catch(() => sendResponse({ applied: false }));
           return true;
         }
-        if (message.type === "offscreen/control") {
-          const request = message.payload as {
-            action: "pause" | "resume" | "stop";
-            playbackRate?: number;
-            volume?: number;
-            sessionId?: string;
-            ordinal?: number;
-          };
-          void this.control(request)
+        if (type === "offscreen/control") {
+          if (!validatePayload("offscreen/control", payload)) {
+            sendResponse({ ...this.playbackState(), loaded: false });
+            return true;
+          }
+          void this.control(payload)
             .then(sendResponse)
             .catch(() => sendResponse({ ...this.playbackState(), loaded: false }));
           return true;
         }
-        if (message.type === "offscreen/voice-test") {
-          const cacheKey = (message.payload as { cacheKey?: unknown } | undefined)?.cacheKey;
-          if (!isVoiceTestCacheKey(cacheKey)) {
-            void this.emitVoiceTestError("试听请求无效");
-            return;
-          }
-          void this.playTest(cacheKey).catch((error) => {
-            console.error("[Reader] 试听失败", error);
-            void this.emitVoiceTestError(toUserMessage(error));
-          });
+        if (!validatePayload("offscreen/voice-test", payload)) {
+          void this.emitVoiceTestError("试听请求无效");
+          return;
         }
+        const { cacheKey } = payload;
+        if (!isVoiceTestCacheKey(cacheKey)) {
+          void this.emitVoiceTestError("试听请求无效");
+          return;
+        }
+        void this.playTest(cacheKey).catch((error) => {
+          console.error("[Reader] 试听失败", error);
+          void this.emitVoiceTestError(toUserMessage(error));
+        });
       },
     );
   }
