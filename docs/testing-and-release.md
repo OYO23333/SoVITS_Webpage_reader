@@ -5,13 +5,15 @@
 
 ## 测试分层
 
-| 层级   | 工具        | 运行位置           | 覆盖目标                                          | 命令                 |
-| ------ | ----------- | ------------------ | ------------------------------------------------- | -------------------- |
-| 单元   | Vitest      | Node（node/jsdom） | 纯逻辑：分句、Provider、缓存、播放状态机          | `pnpm test`          |
-| 覆盖率 | Vitest + v8 | Node               | `src/core`、`src/providers`、`src/storage`        | `pnpm test:coverage` |
-| E2E    | Playwright  | Chromium（带扩展） | 真实扩展页面、消息路由、Offscreen 播放、SW 冷启动 | `pnpm test:e2e`      |
+| 层级          | 工具        | 运行位置               | 覆盖目标                                          | 命令                 |
+| ------------- | ----------- | ---------------------- | ------------------------------------------------- | -------------------- |
+| 单元          | Vitest      | Node（node/jsdom）     | 纯逻辑：分句、Provider、缓存、播放状态机          | `pnpm test`          |
+| 覆盖率        | Vitest + v8 | Node                   | `src/core`、`src/providers`、`src/storage`        | `pnpm test:coverage` |
+| E2E           | Playwright  | Chromium（带扩展）     | 真实扩展页面、消息路由、Offscreen 播放、SW 冷启动 | `pnpm test:e2e`      |
+| E2E（发布包） | Playwright  | Chromium + 发布 ZIP    | 同上，被测对象是用户下载到的那个包                | `pnpm test:e2e:zip`  |
+| 真机          | Playwright  | Chromium + 本机 Fabric | 真实 GPT-SoVITS 全链路、发布 ZIP 干净加载         | `pnpm test:real-tts` |
 
-**边界**：E2E 用本机 mock TTS 服务，**不依赖真实 GPT-SoVITS Fabric**。真实 Fabric 的连接测试仍按 `docs/development.md` 的人工清单验收。
+**边界**：E2E 用本机 mock TTS 服务，**不依赖真实 GPT-SoVITS Fabric**。真机层分两条：`real-fabric.spec.ts` 需要本机 9881 跑着 Fabric，`release-zip.spec.ts` 只需要发布 ZIP（断言 manifest 干净、许可文件随包、未授权时的提示），因此在 CI 的 package job 之后自动跑。
 
 ## 快速开始
 
@@ -27,6 +29,7 @@ pnpm test:e2e                            # 自动 build + prepare + 跑全部 E2
 pnpm test:e2e tests/e2e/workbench.spec.ts   # 只跑某个文件
 pnpm test:e2e -- --headed                   # 看真实窗口（默认就是 headed）
 pnpm test:e2e:ui                            # Playwright UI 模式
+pnpm test:e2e:zip                           # 用 .output 下的发布 ZIP 跑同一套用例
 pnpm test:coverage                          # 单测 + 覆盖率
 pnpm release:package                        # 打包 + 校验发布物
 ```
@@ -52,35 +55,35 @@ pnpm release:package                        # 打包 + 校验发布物
 
 ## 已覆盖的 E2E 场景
 
-| 场景                           | 文件                 | 断言要点                                  |
-| ------------------------------ | -------------------- | ----------------------------------------- |
-| 工作台打开、Popup/Options 入口 | `workbench.spec.ts`  | 页面标题、按钮可见、禁用态                |
-| 手动正文保存与分句             | `workbench.spec.ts`  | 分句列表渲染、标题回显、内容完整          |
-| mock 合成进入 playing          | `workbench.spec.ts`  | 状态转换、mock 请求体、缓存写入           |
-| 暂停/继续/停止                 | `playback.spec.ts`   | 状态机转换、停止后不回弹                  |
-| 下一句推进                     | `playback.spec.ts`   | `currentOrdinal` 推进                     |
-| 缓存命中不重复合成             | `playback.spec.ts`   | speech 请求数在第二轮不增长               |
-| 服务不可达进入 error           | `playback.spec.ts`   | 错误状态与可见提示                        |
-| 设置页配置回显                 | `options.spec.ts`    | 地址、预设名从 Dexie 读出                 |
-| 修改地址清空角色               | `options.spec.ts`    | `changeBaseUrl` 的失效逻辑                |
-| 清空缓存                       | `options.spec.ts`    | 用量归零、状态提示                        |
-| 历史上限写回                   | `options.spec.ts`    | `chrome.storage.local` 回读               |
-| 非法服务地址拒绝               | `options.spec.ts`    | ftp/带账号密码地址不落库                  |
-| 历史关闭再开启                 | `options.spec.ts`    | 最近文章恢复、已删句子不复活              |
-| SW 休眠后继续并恢复偏移        | `cold-start.spec.ts` | 停止 SW 后 resume，`segmentOffsetMs` 前进 |
-| 合成挂起时停止并重新朗读       | `playback.spec.ts`   | 旧请求不阻塞新会话，最终 playing          |
-| 历史 0 + 清缓存后重合成        | `playback.spec.ts`   | 保留 articleId 直接重新合成               |
-| 播放中清缓存后恢复             | `playback.spec.ts`   | 不无声 resume，重新合成并新增请求         |
-| 真实 Offscreen 关闭后继续      | `playback.spec.ts`   | 重建 Offscreen 并从原句播放               |
-| 真实页面正文提取               | `extract.spec.ts`    | Readability 输出包含各段落                |
-| 浮层不遮挡页面点击             | `extract.spec.ts`    | 注入后页面按钮仍可点击                    |
-| 选区优先于全文                 | `extract.spec.ts`    | `sourceType: "selection"`、文本范围正确   |
+| 场景                       | 文件                 | 断言要点                                  |
+| -------------------------- | -------------------- | ----------------------------------------- |
+| 工作台打开、Popup/设置入口 | `workbench.spec.ts`  | 页面标题、按钮可见、无独立 Options 入口   |
+| 手动正文保存与分句         | `workbench.spec.ts`  | 分句列表渲染、标题回显、内容完整          |
+| mock 合成进入 playing      | `workbench.spec.ts`  | 状态转换、mock 请求体、缓存写入           |
+| 暂停/继续/终止             | `playback.spec.ts`   | 状态机转换、终止后不回弹                  |
+| 下一句推进                 | `playback.spec.ts`   | `currentOrdinal` 推进                     |
+| 缓存命中不重复合成         | `playback.spec.ts`   | speech 请求数在第二轮不增长               |
+| 服务不可达进入 error       | `playback.spec.ts`   | 错误状态与可见提示                        |
+| 设置页配置回显             | `options.spec.ts`    | 地址、预设名从 Dexie 读出                 |
+| 修改地址清空角色           | `options.spec.ts`    | `changeBaseUrl` 的失效逻辑                |
+| 清空缓存                   | `options.spec.ts`    | 用量归零、状态提示                        |
+| 历史上限写回               | `options.spec.ts`    | `chrome.storage.local` 回读               |
+| 非法服务地址拒绝           | `options.spec.ts`    | ftp/带账号密码地址不落库                  |
+| 历史关闭再开启             | `options.spec.ts`    | 最近文章恢复、已删句子不复活              |
+| SW 休眠后继续并恢复偏移    | `cold-start.spec.ts` | 停止 SW 后 resume，`segmentOffsetMs` 前进 |
+| 合成挂起时终止并重新朗读   | `playback.spec.ts`   | 旧请求不阻塞新会话，最终 playing          |
+| 历史 0 + 清缓存后重合成    | `playback.spec.ts`   | 保留 articleId 直接重新合成               |
+| 播放中清缓存后恢复         | `playback.spec.ts`   | 不无声 resume，重新合成并新增请求         |
+| 真实 Offscreen 关闭后继续  | `playback.spec.ts`   | 重建 Offscreen 并从原句播放               |
+| 真实页面正文提取           | `extract.spec.ts`    | Readability 输出包含各段落                |
+| 浮层不遮挡页面点击         | `extract.spec.ts`    | 注入后页面按钮仍可点击                    |
+| 选区优先于全文             | `extract.spec.ts`    | `sourceType: "selection"`、文本范围正确   |
 
 ## 覆盖的边界
 
 **能做**：
 
-- 扩展页面（workbench/popup/options）的独立加载与交互
+- 扩展页面（workbench/popup）的独立加载与交互
 - 真实 Chromium 中的消息路由、Offscreen 音频、IndexedDB 读写
 - SW 休眠后的会话恢复与句内偏移
 - Offscreen 被真实关闭后的重建
@@ -105,10 +108,13 @@ pnpm release:package
 
 ```
 .output/gpt-sovits-reader-0.1.0-chrome.zip
-.output/SHA256SUMS
+.output/gpt-sovits-reader-0.1.0-chrome.zip.sha256   # ZIP 自身哈希
+.output/SHA256SUMS                                  # ZIP 内逐文件哈希
 ```
 
-`verify-package.mjs` 会检查：版本一致、无开发标记、无 `host_permissions`、manifest 引用文件齐全、无 source map。
+两种哈希用途不同，不能互相替代：下载者用 `.zip.sha256` 校验整个压缩包，发布流水线解压后用 `SHA256SUMS` 校验包内每个文件。在只有 ZIP 的目录里直接 `sha256sum --check SHA256SUMS` 会全部报 `FAILED open or read`。
+
+`verify-package.mjs` 会检查：版本一致、`minimum_chrome_version` 为 `150`、无开发标记、无 `host_permissions`、manifest 引用文件齐全、16/48/128 图标尺寸正确、许可文件齐全、无 source map，并生成上述两个校验和文件。
 
 ### CI 流水线
 
@@ -116,14 +122,16 @@ pnpm release:package
 
 ```
 check ──> build ──┬─> e2e
-                  └─> package ──> release（仅 v* tag）
+                  └─> package ──┬─> release-zip
+                                └─> release（仅 v* tag）
 ```
 
 - **check**：compile、单测+覆盖率、lint、format
 - **build**：生产构建 + manifest 断言，产物上传
 - **e2e**：下载构建产物、安装 Chromium、xvfb 下跑 E2E，失败保留 trace/screenshot
-- **package**：`release:package`，生成 ZIP + SHA256SUMS
-- **release**：tag 校验后上传 ZIP 到 GitHub Release
+- **package**：`release:package`，生成 ZIP + `.zip.sha256` + 包内 `SHA256SUMS`
+- **release-zip**：下载发布 ZIP，直接以该 ZIP 为被测对象跑完整 E2E（不再重新 build），再用干净 profile 断言 manifest 无常驻主机权限、许可文件随包、未授权时给出可操作提示
+- **release**：tag 校验 → 校验 ZIP 哈希 → 解压后校验包内文件 → 上传 ZIP、`.zip.sha256`、`SHA256SUMS`
 
 ### 发布流程
 
@@ -142,7 +150,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `SHA256SUMS`。
+Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `gpt-sovits-reader-0.1.0-chrome.zip.sha256` + `SHA256SUMS`。
 
 ### 版本管理
 
@@ -166,11 +174,11 @@ Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `SHA256SUMS`。
 
 ## 覆盖率基线
 
-当前（2026-12-06）：
+当前（2026-12-08 本地回归）：
 
-- 单元测试：120 项通过
+- 单元测试：28 文件 142 项通过
 - E2E：21 项通过
-- 覆盖率（core/providers/storage）：77.03% 语句、76.89% 分支、79.84% 函数
+- 覆盖率（core/providers/storage）：80.86% 语句/行、78.33% 分支、87.14% 函数
 
 覆盖率门槛设在 60/55/60（lines/branches/functions），在新增测试后逐步提高。不追求 100%，优先保证核心状态机、Provider 解析、缓存键计算的覆盖。
 

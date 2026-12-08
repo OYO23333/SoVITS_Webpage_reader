@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OptionsPanel from "@/components/provider/OptionsPanel";
 import { DEFAULT_PRESET, DEFAULT_PROVIDER, DEFAULT_SETTINGS } from "@/types/settings";
@@ -55,7 +55,7 @@ describe("浮层内嵌声音设置", () => {
     expect(view.getByRole("button", { name: "连接测试与试听" })).toBeDisabled();
 
     await user.click(view.getByRole("button", { name: "打开完整设置" }));
-    expect(sendMessageMock).toHaveBeenCalledWith("options/open", undefined);
+    expect(sendMessageMock).toHaveBeenCalledWith("workbench/open", { tab: "settings" });
   });
 
   it("同源但路径从 /v1 改为 /v2 时清空旧角色", async () => {
@@ -74,6 +74,48 @@ describe("浮层内嵌声音设置", () => {
 
     expect(view.getByLabelText("角色")).toHaveValue("");
     expect(view.queryByRole("option", { name: "运行角色（run_v1）" })).toBeNull();
+  });
+
+  it("超时按秒编辑，Fabric 不支持的合成字段保持禁用", async () => {
+    const { container } = render(<OptionsPanel />);
+    const view = within(container);
+    await waitFor(() => expect(view.getByLabelText("请求超时（秒）")).toHaveValue(180));
+    expect(view.getByLabelText("语速（0.5–2.0）")).toBeEnabled();
+    for (const label of [
+      "辅助参考音频路径（每行一个，可选）",
+      "正文文本语言",
+      "参考文本语言",
+      "切分方式",
+      "top_k（1–100）",
+      "top_p（0–1）",
+      "temperature（0–2）",
+      "重复惩罚（1–2）",
+      "采样步数（4–64）",
+      "随机种子（-1 为随机）",
+      "分段间隔（0–1 秒）",
+      "启用音频超采样",
+    ]) {
+      expect(view.getByLabelText(label)).toBeDisabled();
+    }
+    fireEvent.change(view.getByLabelText("请求超时（秒）"), { target: { value: "30" } });
+    expect(view.getByLabelText("请求超时（秒）")).toHaveValue(30);
+  });
+
+  it("切到 api_v2 时显示实验性提示，默认仍是 Fabric", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<OptionsPanel />);
+    const view = within(container);
+    await waitFor(() =>
+      expect(view.getByLabelText("接口类型")).toHaveValue("gpt-sovits-fabric-v1"),
+    );
+    // 选项文字里始终含“实验性”，所以按提示段落本身的 role 判断是否渲染。
+    expect(view.queryByRole("status")).toBeNull();
+
+    await user.selectOptions(view.getByLabelText("接口类型"), "gpt-sovits-api-v2");
+    expect(view.getByRole("status")).toHaveTextContent(
+      "尚未在真实 GPT-SoVITS 部署上完成 WAV 真机验证",
+    );
+    expect(view.getByLabelText("服务地址")).toHaveValue("http://127.0.0.1:9880");
   });
 
   it("保存时只在实际修改合成参数后递增 revision", async () => {

@@ -62,7 +62,10 @@ jobs:
             if (manifest.host_permissions) fail("生产 manifest 不应含 host_permissions");
             if (manifest.content_security_policy) fail("生产 manifest 不应含开发 CSP");
             if (manifest.side_panel || manifest.sidePanel) fail("本分支已移除 Side Panel");
-            for (const file of ["background.js","popup.html","options.html","workbench.html","offscreen.html"]) {
+            if (manifest.options_page || manifest.options_ui) fail("声音设置已合并到阅读工作台");
+            // 代码无条件调用 chrome.offscreen.hasDocument()（Chrome 150+），缺这个下限会让旧版本装上后崩溃。
+            if (manifest.minimum_chrome_version !== "150") fail(`minimum_chrome_version 应为 150，实际 ${manifest.minimum_chrome_version}`);
+            for (const file of ["background.js","popup.html","workbench.html","offscreen.html"]) {
               if (!fs.existsSync(`.output/chrome-mv3/${file}`)) fail(`缺少 ${file}`);
             }
             console.log("生产 manifest 断言通过");
@@ -134,20 +137,64 @@ jobs:
         run: |
           mkdir -p release
           cp ".output/gpt-sovits-reader-${{ steps.version.outputs.value }}-chrome.zip" release/
+          cp ".output/gpt-sovits-reader-${{ steps.version.outputs.value }}-chrome.zip.sha256" release/
           cp .output/SHA256SUMS release/
       - uses: actions/upload-artifact@v4
         with:
           name: extension-package
           path: |
             release/*.zip
+            release/*.sha256
             release/SHA256SUMS
           if-no-files-found: error
+          retention-days: 7
+
+  # 加载用户真正拿到的那份 ZIP，验证 manifest 干净、许可文件随包、
+  # 未授权主机权限时给出可操作提示。不需要真实 Fabric。
+  release-zip:
+    name: 发布 ZIP 全量回归
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-package
+          path: release
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: 定位发布 ZIP
+        run: echo "E2E_RELEASE_ZIP=$(ls "$PWD"/release/*.zip)" >> "$GITHUB_ENV"
+      # 被测对象是 artifact 里的 ZIP，不再重新 build：
+      # 完整 E2E 跑通才说明「用户下载到的那个包」和源码一致。
+      - name: 用发布 ZIP 跑完整 E2E
+        env:
+          E2E_HEADLESS: "1"
+          CI: "true"
+        run: xvfb-run -a pnpm test:e2e:zip "$E2E_RELEASE_ZIP"
+      - name: 发布 ZIP 干净加载断言
+        env:
+          E2E_HEADLESS: "1"
+          CI: "true"
+        run: xvfb-run -a pnpm exec playwright test --config tests/real-tts/playwright.config.ts -g "干净 profile"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: release-zip-failure
+          path: |
+            test-results
+            test-results-real-tts
           retention-days: 7
 
   release:
     name: GitHub Release
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [e2e, package]
+    needs: [e2e, package, release-zip]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -166,15 +213,27 @@ jobs:
             echo "tag $TAG_NAME 与 package version $expected 不一致" >&2
             exit 1
           fi
-      - name: 校验下载的发布物
+      # SHA256SUMS 记录的是 ZIP 内每个文件的哈希，不能直接在当前目录校验：
+      # 这里只有 ZIP 本身，直接 sha256sum --check 会全部 FAILED open or read。
+      # 两个用途分开：先校验 ZIP 自身，再解压后校验包内文件。
+      - name: 校验 ZIP 级哈希
         run: |
           cd release
-          sha256sum --check SHA256SUMS
+          sha256sum --check ./*.zip.sha256
+      - name: 校验 ZIP 内每个文件
+        run: |
+          cd release
+          rm -rf extracted
+          mkdir -p extracted
+          unzip -q ./*.zip -d extracted
+          cd extracted
+          sha256sum --check ../SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          body_path: docs/release-notes.md
           files: |
             release/*.zip
+            release/*.zip.sha256
             release/SHA256SUMS
           fail_on_unmatched_files: true
-          generate_release_notes: true

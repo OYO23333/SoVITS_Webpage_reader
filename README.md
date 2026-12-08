@@ -2,14 +2,35 @@
 
 网页正文阅读器 + GPT-SoVITS 语音适配器 + 分句后台播放器。Chrome Manifest V3 / WXT / React / TypeScript / Dexie。
 
+> 📣 面向用户的项目介绍与宣传页见 [`docs/overview.md`](docs/overview.md)。本文是开发手册；只想装上用的读者看下面的「安装（使用者）」一节。
+
+## 安装（使用者）
+
+**前置条件**
+
+1. Chrome 或 Edge **150 及以上**（扩展调用 `chrome.offscreen.hasDocument()`，低于 150 会在播放/试听时报错）。
+2. 本机跑着 GPT-SoVITS Fabric，默认监听 `http://127.0.0.1:9881/v1`。扩展**不内置任何声音模型**，也不代你下载。
+
+**安装步骤**
+
+1. 到 [Releases](https://github.com/OYO23333/SoVITS_Webpage_reader/releases) 下载 `gpt-sovits-reader-0.1.0-chrome.zip`。
+2. 解压到任意固定目录（解压后不要再移动或删除，扩展指向的就是这个路径）。
+3. 打开 `chrome://extensions`，右上角开启「开发者模式」，点「加载已解压的扩展程序」，选中解压出来的目录（里面有 `manifest.json` 的那一层）。
+4. 点扩展图标 → 「阅读工作台」→ 设置 → 填入 Fabric 地址（**必须带 `/v1`**，如 `http://127.0.0.1:9881/v1`）→ 读取角色 → 保存。
+5. 首次读取角色或合成时，Chrome 会弹出主机访问授权气泡，点「允许」。拒绝后可在 `chrome://extensions` 的扩展详情里重新授权。
+
+**校验下载**：Release 同时提供 `gpt-sovits-reader-0.1.0-chrome.zip.sha256`（整包）和 `SHA256SUMS`（解压后逐文件）。前者用于确认下载完整，后者用于确认包内每个文件未被改动，两者不可互替。
+
+**不上架商店时的更新方式**：覆盖解压目录后，在 `chrome://extensions` 点该扩展的刷新按钮。
+
 ## 已实现
 
 - 按需注入当前网页，优先朗读选区，否则使用 Readability 提取正文。
 - 中英文分句、长句拆分、文章保存与阅读进度持久化。
-- GPT-SoVITS Fabric OpenAI 兼容接口（`/v1/audio/voices` + `/v1/audio/speech`）与旧 api_v2 Profile 适配器、WAV 签名校验、有限重试和超时取消。
+- GPT-SoVITS Fabric OpenAI 兼容接口（`/v1/audio/voices` + `/v1/audio/speech`）与旧 api_v2 Profile 适配器（实验性，未真机验证）、WAV 签名校验、有限重试和超时取消。
 - 当前句优先、后续句预取、会话失效、播放/暂停/停止/上一句/下一句、冷启动恢复。
 - Offscreen Document 后台播放，Popup 关闭后继续。
-- Popup 一键提取并朗读、Options 声音与服务配置、Workbench 正文编辑/分句点读/历史、页面内 Shadow DOM 浮层播控。
+- Popup 一键提取并朗读、Workbench 正文编辑/分句点读/历史与声音配置、页面内 Shadow DOM 浮层播控。
 - 缓存键、事务化音频缓存、LRU、历史裁剪与文章历史隐藏。
 - Vitest 单元测试、Playwright E2E 与 mock TTS 服务。
 
@@ -61,9 +82,10 @@ pnpm release:package  # 打包 + 校验发布物（ZIP + SHA256SUMS）
 
 更多说明见 `docs/`。
 
-## 2026-12-06 测试与发布
+## 2026-12-08 测试与发布
 
 - 已接入自动化测试环境：Vitest 单测 + 覆盖率、Playwright E2E、Mock TTS 服务。
-- 打包发布：`pnpm release:package` 生成 ZIP + SHA256SUMS，CI 覆盖检查、构建、E2E、打包与 Release；16/48/128 图标已接入并校验。
-- 当前单元测试 120 项、E2E 21 项通过（E2E 全量连跑两轮均通过）；覆盖率 79.39% lines / 77.94% branches / 86.25% functions。
+- 打包发布：`pnpm release:package` 生成 ZIP、ZIP 级 `.sha256` 与包内逐文件 `SHA256SUMS`，CI 覆盖检查、构建、E2E、打包与 Release；16/48/128 图标已接入并校验。
+- 当前单元测试 28 文件 142 项、E2E 21 项通过；覆盖率 80.86% statements/lines、78.33% branches、87.14% functions。
+- 最低浏览器版本：Chrome 150（代码依赖 `chrome.offscreen.hasDocument()`）。
 - 人工验收见 `docs/manual-acceptance.md`；测试与发布见 `docs/testing-and-release.md`。
