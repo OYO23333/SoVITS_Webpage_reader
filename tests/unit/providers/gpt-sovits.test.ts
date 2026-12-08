@@ -237,6 +237,28 @@ describe("GPT-SoVITS Provider", () => {
     ).rejects.toMatchObject({ code: "INVALID_URL" });
   });
 
+  it("请求前归一化地址并剥除多余尾斜杠、query 和 hash", async () => {
+    const original = globalThis.fetch;
+    let capturedUrl = "";
+    globalThis.fetch = (input) => {
+      capturedUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return Promise.resolve(new Response("ok"));
+    };
+    try {
+      await apiFetch(
+        "/tts",
+        "HTTP://EXAMPLE.COM:80/v1///?debug=true#fragment",
+        1000,
+        {},
+        undefined,
+        (response) => response.text(),
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(capturedUrl).toBe("http://example.com/v1/tts");
+  });
+
   it("错误响应只读取前 300 字节", async () => {
     const original = globalThis.fetch;
     globalThis.fetch = () => Promise.resolve(new Response("x".repeat(4096), { status: 400 }));

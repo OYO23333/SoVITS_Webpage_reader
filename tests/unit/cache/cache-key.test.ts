@@ -73,4 +73,18 @@ describe("音频缓存键", () => {
     expect(otherHost.cacheKey).not.toBe(base.cacheKey);
     expect(trailingSlash.cacheKey).toBe(base.cacheKey);
   });
+
+  it("大小写、默认端口和多个尾斜杠的等价地址产生相同键", async () => {
+    const equivalent = await createCacheKey(
+      { ...provider, baseUrl: "HTTP://EXAMPLE.COM:80/v1///" },
+      preset,
+      "你好。",
+    );
+    const httpDefault = await createCacheKey(
+      { ...provider, baseUrl: "http://example.com/v1" },
+      preset,
+      "你好。",
+    );
+    expect(equivalent.cacheKey).toBe(httpDefault.cacheKey);
+  });
 });
