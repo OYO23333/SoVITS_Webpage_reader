@@ -5,7 +5,6 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import OptionsPanel from "@/components/provider/OptionsPanel";
 import { DEFAULT_PRESET, DEFAULT_PROVIDER, DEFAULT_SETTINGS } from "@/types/settings";
-import type { VoicePreset } from "@/types/provider";
 import { sendMessage } from "@/messaging/client";
 
 vi.mock("@/messaging/client", () => ({ sendMessage: vi.fn() }));
@@ -118,14 +117,19 @@ describe("浮层内嵌声音设置", () => {
     expect(view.getByLabelText("服务地址")).toHaveValue("http://127.0.0.1:9880");
   });
 
-  it("保存时只在实际修改合成参数后递增 revision", async () => {
+  it("保存后从 config/get 回填服务端保存的预设", async () => {
     const user = userEvent.setup();
-    const saved: VoicePreset[] = [];
+    const submitted: Array<{ preset: { revision: number } }> = [];
+    let configGetCount = 0;
     sendMessageMock.mockImplementation(async (type, payload) => {
       if (type === "config/get") {
+        configGetCount += 1;
         return {
           provider: { ...DEFAULT_PROVIDER },
-          preset: { ...DEFAULT_PRESET, voiceId: "run_v1", voiceName: "运行角色", revision: 3 },
+          preset:
+            configGetCount === 1
+              ? { ...DEFAULT_PRESET, voiceId: "run_v1", voiceName: "运行角色", revision: 3 }
+              : { ...DEFAULT_PRESET, voiceId: "run_v1", voiceName: "已保存角色", revision: 17 },
         };
       }
       if (type === "config/voices") {
@@ -137,7 +141,7 @@ describe("浮层内嵌声音设置", () => {
       if (type === "cache/usage") return { bytes: 0, limitBytes: 1024 };
       if (type === "settings/get") return { ...DEFAULT_SETTINGS };
       if (type === "config/save") {
-        saved.push((payload as unknown as { preset: VoicePreset }).preset);
+        submitted.push(payload as unknown as { preset: { revision: number } });
         return undefined;
       }
       return undefined;
@@ -148,12 +152,12 @@ describe("浮层内嵌声音设置", () => {
     await waitFor(() => expect(view.getByLabelText("角色")).toHaveValue("run_v1"));
 
     await user.click(view.getByRole("button", { name: "保存配置" }));
-    await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0]?.revision).toBe(3);
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    await waitFor(() => expect(configGetCount).toBe(2));
 
     await user.selectOptions(view.getByLabelText("角色"), "run_v2");
     await user.click(view.getByRole("button", { name: "保存配置" }));
-    await waitFor(() => expect(saved).toHaveLength(2));
-    expect(saved[1]?.revision).toBe(4);
+    await waitFor(() => expect(submitted).toHaveLength(2));
+    expect(submitted[1]?.preset.revision).toBe(17);
   });
 });
