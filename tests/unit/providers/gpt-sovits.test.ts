@@ -241,7 +241,8 @@ describe("GPT-SoVITS Provider", () => {
     const original = globalThis.fetch;
     let capturedUrl = "";
     globalThis.fetch = (input) => {
-      capturedUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      capturedUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       return Promise.resolve(new Response("ok"));
     };
     try {

@@ -56,7 +56,9 @@ describe("消息注册处理器", () => {
     const settingsUpdate = vi.fn().mockResolvedValue({ theme: "dark" });
     await loadHandler({ "playback/get": playbackGet, "settings/update": settingsUpdate });
 
-    await expect(dispatch("playback/get", undefined, { url: `${EXTENSION_BASE}popup.html` })).resolves.toEqual({
+    await expect(
+      dispatch("playback/get", undefined, { url: `${EXTENSION_BASE}popup.html` }),
+    ).resolves.toEqual({
       ok: true,
       data: { status: "idle" },
     });
@@ -72,14 +74,21 @@ describe("消息注册处理器", () => {
     await loadHandler({ "settings/update": handler });
 
     await expect(
-      dispatch("settings/update", { playbackRate: "fast" }, { url: `${EXTENSION_BASE}options.html` }),
+      dispatch(
+        "settings/update",
+        { playbackRate: "fast" },
+        { url: `${EXTENSION_BASE}options.html` },
+      ),
     ).resolves.toEqual({ ok: false, error: "消息载荷格式无效" });
     expect(handler).not.toHaveBeenCalled();
   });
 
   it("config/save 仅允许扩展页面发送", async () => {
     const { isSenderAllowed } = await import("@/messaging/sender-policy");
-    const page = { id: EXTENSION_ID, url: `${EXTENSION_BASE}options.html` } as chrome.runtime.MessageSender;
+    const page = {
+      id: EXTENSION_ID,
+      url: `${EXTENSION_BASE}options.html`,
+    } as chrome.runtime.MessageSender;
     const content = {
       id: EXTENSION_ID,
       url: "https://example.com/",
