@@ -5,7 +5,6 @@ import { parseBaseUrl } from "@/services/permission-service";
 import { AdvancedParamsPanel } from "@/components/provider/AdvancedParamsPanel";
 import { clampHistoryLimit } from "@/core/history/history-policy";
 import { normalizePresetForSave } from "@/core/settings/inference-params";
-import { nextPresetRevision } from "@/core/settings/preset-revision";
 import { toUserMessage } from "@/utils/error-messages";
 import { formatBytes } from "@/utils/format";
 import { DEFAULT_PRESET, DEFAULT_PROVIDER, DEFAULT_SETTINGS } from "@/types/settings";
@@ -29,8 +28,6 @@ const PROFILE_DEFAULT_URL: Record<ApiProfile, string> = {
 export default function OptionsPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const [provider, setProvider] = useState<ProviderConfig>({ ...DEFAULT_PROVIDER });
   const [preset, setPreset] = useState<VoicePreset>({ ...DEFAULT_PRESET });
-  /** 已持久化的预设；保存时用它判断合成字段是否真的变化。 */
-  const [savedPreset, setSavedPreset] = useState<VoicePreset | undefined>(undefined);
   const [voices, setVoices] = useState<VoiceInfo[]>([]);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voicesLoadedBaseUrl, setVoicesLoadedBaseUrl] = useState("");
@@ -76,7 +73,6 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
           : config.provider;
         setProvider(activeProvider);
         setPreset(isLegacyDemo ? { ...config.preset, voiceId: "", voiceName: "" } : config.preset);
-        setSavedPreset(config.preset);
         setVoicesLoadedBaseUrl(isLegacyDemo ? "" : config.provider.baseUrl);
         if (isLegacyDemo) setMessage("旧的示例地址尚未配置，请读取角色并保存。");
         if (activeProvider.apiProfile === "gpt-sovits-fabric-v1") {
@@ -203,15 +199,11 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
     try {
       validate();
       await requestOrigin();
-      const normalized = normalizePresetForSave(preset);
-      // 只有合成相关字段真的变了才递增 revision，避免每次保存都作废全部音频缓存。
-      const next: VoicePreset = {
-        ...normalized,
-        revision: nextPresetRevision(savedPreset, normalized),
-      };
-      await sendMessage("config/save", { provider, preset: next });
-      setPreset(next);
-      setSavedPreset(next);
+      await sendMessage("config/save", { provider, preset });
+      const config = await sendMessage("config/get", undefined);
+      if (!config) throw new Error("配置已保存，但读取已保存配置失败");
+      setProvider(config.provider);
+      setPreset(config.preset);
       setMessage("设置已保存。");
     } catch (error) {
       setMessage(toUserMessage(error));

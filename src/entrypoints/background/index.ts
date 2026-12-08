@@ -61,8 +61,7 @@ export default defineBackground(() => {
       await playbackController.ensureRestored();
       return playbackController.snapshot;
     },
-    "config/save": ({ provider, preset }) =>
-      saveConfiguration({ ...provider, baseUrl: parseBaseUrl(provider.baseUrl) }, preset),
+    "config/save": ({ provider, preset }) => saveConfiguration(provider, preset),
     "config/get": () => loadConfiguration(),
     "config/test": ({ provider, preset }) => testVoice(provider, preset),
     "config/voices": ({ provider }) =>

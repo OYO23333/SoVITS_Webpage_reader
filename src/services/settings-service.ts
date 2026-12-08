@@ -3,6 +3,9 @@ import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
 import type { ProviderConfig, VoicePreset } from "@/types/provider";
 import { clampHistoryLimit } from "@/core/history/history-policy";
 import { getProvider } from "@/providers/registry";
+import { parseBaseUrl } from "@/services/permission-service";
+import { normalizePresetForSave } from "@/core/settings/inference-params";
+import { nextPresetRevision } from "@/core/settings/preset-revision";
 import { getActiveConfiguration } from "@/storage/repositories/preset-repository";
 import { applyHistoryLimit } from "@/storage/repositories/history-repository";
 import { AppError } from "@/utils/errors";
@@ -20,13 +23,17 @@ export async function saveConfiguration(
   provider: ProviderConfig,
   preset: VoicePreset,
 ): Promise<void> {
+  const canonicalProvider = { ...provider, baseUrl: parseBaseUrl(provider.baseUrl) };
+  const normalized = normalizePresetForSave({ ...preset, providerId: canonicalProvider.id });
+  const previous = await db.voicePresets.get(normalized.id);
+  const saved = { ...normalized, revision: nextPresetRevision(previous, normalized) };
   await db.transaction("rw", [db.providers, db.voicePresets], async () => {
-    await db.providers.put(provider);
-    await db.voicePresets.put(preset);
+    await db.providers.put(canonicalProvider);
+    await db.voicePresets.put(saved);
   });
   await updateSettings({
-    activeProviderId: provider.id,
-    activeVoicePresetId: preset.id,
+    activeProviderId: canonicalProvider.id,
+    activeVoicePresetId: saved.id,
   });
 }
 
