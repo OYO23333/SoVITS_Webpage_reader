@@ -65,3 +65,32 @@
 1. **v0.2 的真正风险在“单 Article + 全文 ordinal”与现有播放恢复/缓存的耦合，不在 PDF 解析本身。** 先用 3 页 PDF + 3 章 EPUB 做纵向切片，验证导入、分句、首句播放、关闭重开恢复、章节边界五件事，再谈多角色和 Provider。
 2. **Chrome 116 降级是低成本高回报，但必须三处同源：manifest、CI 断言、商店文案。** 当前 0.1.1 写 150+ 没问题；第 11 项已把 v0.2 的同步动作写进发布门禁，下一步只需在 v0.2 发布时执行。
 3. **多角色、第二 Provider、站点规则、i18n 已在路线图标“待补”，但仍无 PRD/UX 落点。** 在 v0.2 前不要把“预留”写成“即将上线”；对外只说已验收的 PDF/EPUB、116 降级和冷启动恢复，能减少“路线图当承诺”的预期落差。
+
+## 附录：v0.2.0 任务单交叉核对
+
+> 核对对象：`v0.2.0-tasks.md`（fc34876）、`v0.2.0-preflight.md`（155377a）、`tech-boundaries.md`。只核对，不改任务单。
+
+### X1 pdfjs-dist 版本锁定：冲突
+
+- preflight `v0.2.0-preflight.md:37-50,195`：`pdfjs-dist` 6.5.438 的 legacy 构建仍直接调用 `Promise.withResolvers`（Chrome 119+），116 加载即 `TypeError`，必须锁 `4.0.379`；P7 第 1 项为此列 0.5 天。
+- tasks `v0.2.0-tasks.md:42` 的 T-04 只写“用 pdf.js”，没有版本；`:49` 的 T-11 worker 没有版本；`:45` 的 T-07 只改 Chrome 150→116；`:201-202` 仍写 `pdfjs-dist/legacy/...`，未锁 `4.0.379`；DoD `:20` 没有 116 导入 PDF 的冒烟。
+- 补：T-04 第 42 行/详设 `:188-225` 加“`package.json` 锁 `pdfjs-dist@4.0.379`，禁止 `^`/`latest`”；T-11 第 49 行指定同一版本；T-07 或 DoD 第 20 行加“116 导入 PDF 不出现 `Promise.withResolvers` TypeError”。另 T-04 的 `legacy/` 路径与 preflight 推荐的 `build/` 路径（`:70-74`）需统一。需要 charlie 补。
+
+### X2 T-01 落点：一致
+
+- tasks `v0.2.0-tasks.md:39` 的 T-01 落点为 `playback-controller.ts`；详设 `:78-82` 指 `restoreFromStorage()` `:73`、`run()` `:260`、`requestOffscreenPlay` `:308`；改法 `:86-88` 在 `:307` 前 `ensureOffscreen(signal)`，并在 `restoreFromStorage()` 对 `playing` 且 Offscreen 不在的会话降级。
+- tech-boundaries `:93-95` 同结论：`restoreFromStorage()` `:73-131`，`run()` 只在 `startExclusive()` `:206` 调过 `ensureOffscreen()`，`requestOffscreenPlay` `:308`；建议在 `run()` 发 play 前补 `ensureOffscreen(signal)`。
+- 结论一致；tasks 多出的 `playing` 降级是补充，不是冲突。无需补。
+
+### X3 27.5 人日与 4 周 × 2 人：冲突（排期口径）
+
+- tasks `:70` 合计 27.5 人日；`:274` 写“2 人 × 20 天 = 40 人日；开发 27.5，其余为评审、联调、回归与缓冲”。
+- 排期表 `:278-281` 实际分配为 W1 4+4=8、W2 4+4=8、W3 3.5+4=7.5、W4 4.5+3.5=8，合计 **31.5 人日**，不是 27.5；差额 4.0 藏在 W4 的“T-26 联调、全量回归、发布门禁（4.5）”里，未标为 overhead。
+- 40 名义容量下 31.5 已排、缓冲 8.5；按 80% 实际可用（32 人日）只剩 **0.5 人日**缓冲，无法吸收 preflight `:201-203` 的 116 真机回归 1 天外部依赖。
+- 补：tasks `:274` 改成“开发 27.5 + 发布/回归 4.0 = 31.5 已排；40 名义容量，按 80% 可用 32，缓冲 0.5”；或把 W4 4.5 拆成 T-26 1.0 + 发布 3.5，并明确 31.5。需要 charlie 补。
+
+### X4 P4 五个会红 spec 与 T-03 验收：冲突
+
+- preflight `:137-149` 列了 5 个 spec 的新增 `it`：`cache-key`、`lifecycle`、`playback-controller`、`article-service`、`history-repository`；第 4 条要等 D2 落地。
+- tasks `:41` 的 T-03 验收只写“5 个契约 spec 仍绿”，对应测试只列新增 `article-input-source-types.test.ts`；详设 `:184-186` 也只说“原样通过”，没有 P4 五条新增 `it`。
+- 补：T-03 第 41 行验收加“P4 五条新增 it 落地”；对应测试列五个 spec；`article-service` 用例依赖 T-14/D2（`:52`）。需要 charlie + delta 补。
