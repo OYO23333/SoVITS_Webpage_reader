@@ -4,7 +4,8 @@ import { SEGMENTER_VERSION } from "@/core/segmentation/constants";
 import { normalizeText } from "@/core/segmentation/normalize";
 
 /** 缓存键算法版本。指纹字段或编码方式变化时必须递增，让旧键自然失效。 */
-const CACHE_VERSION = 3;
+// v4：api_v2 新增辅助参考音频、采样与合成参数。
+const CACHE_VERSION = 4;
 
 export async function createCacheKey(provider: ProviderConfig, preset: VoicePreset, text: string) {
   // 只做一次 SHA-256：cacheVersion 与全部指纹字段进同一个对象，
@@ -20,6 +21,7 @@ export async function createCacheKey(provider: ProviderConfig, preset: VoicePres
     textLanguage: preset.textLanguage,
     promptLanguage: preset.promptLanguage,
     promptText: preset.promptText,
+    auxReferencePaths: preset.auxReferencePaths ?? [],
     voiceId: preset.voiceId,
     voiceName: preset.voiceName,
     referenceAudioHash:

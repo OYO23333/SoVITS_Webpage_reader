@@ -19,6 +19,10 @@ export default defineConfig({
   manifest: {
     name: "GPT-SoVITS Reader",
     description: "提取网页正文，使用本地 GPT-SoVITS 分句朗读。",
+    // 代码里无条件调用 chrome.offscreen.hasDocument()，该 API 自 Chrome 150 提供
+    // （offscreen 本身 109+，runtime.getContexts() 116+）。声明下限后旧版本在安装阶段
+    // 就被拒绝，而不是装完在播放/试听时抛 TypeError。
+    minimum_chrome_version: "150",
     // 版本号唯一来源是 package.json；WXT 会回退到 pkg.version。
     // 不要在这里再写死 version，否则发布时会出现 manifest 与 package 漂移。
     default_locale: "zh_CN",
@@ -38,7 +42,6 @@ export default defineConfig({
         128: "icons/icon-128.png",
       },
     },
-    options_page: "options.html",
     commands: {
       "toggle-playback": {
         suggested_key: { default: "Alt+Shift+P" },
@@ -46,7 +49,7 @@ export default defineConfig({
       },
       "stop-playback": {
         suggested_key: { default: "Alt+Shift+S" },
-        description: "停止朗读",
+        description: "终止朗读并停止后文合成",
       },
     },
   },

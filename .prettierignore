@@ -7,3 +7,9 @@ dist
 pnpm-lock.yaml
 playwright-report
 test-results
+
+# 本地工具产物，不进仓库也不参与格式化
+.alma
+.alma-snapshots
+
+test-results-real-tts

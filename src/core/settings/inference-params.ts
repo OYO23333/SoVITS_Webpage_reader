@@ -12,6 +12,11 @@ export const DEFAULT_INFERENCE_PARAMS = {
   topK: 15,
   topP: 1,
   temperature: 1,
+  repetitionPenalty: 1.35,
+  sampleSteps: 32,
+  seed: -1,
+  fragmentInterval: 0.3,
+  superSampling: false,
   speedFactor: 1,
 } as const satisfies Required<InferenceParams>;
 
@@ -19,6 +24,10 @@ const SPEED_RANGE = { min: 0.5, max: 2, fallback: 1 } as const;
 const TOP_K_RANGE = { min: 1, max: 100, fallback: 15 } as const;
 const TOP_P_RANGE = { min: 0, max: 1, fallback: 1 } as const;
 const TEMPERATURE_RANGE = { min: 0, max: 2, fallback: 1 } as const;
+const REPETITION_PENALTY_RANGE = { min: 1, max: 2, fallback: 1.35 } as const;
+const SAMPLE_STEPS_RANGE = { min: 4, max: 64, fallback: 32 } as const;
+const SEED_RANGE = { min: -1, max: 2_147_483_647, fallback: -1 } as const;
+const FRAGMENT_INTERVAL_RANGE = { min: 0, max: 1, fallback: 0.3 } as const;
 
 function clampNumber(
   value: number | undefined,
@@ -47,6 +56,11 @@ export function normalizeInferenceParams(value: InferenceParams | undefined): In
     topK: Math.round(clampNumber(value?.topK, TOP_K_RANGE)),
     topP: clampNumber(value?.topP, TOP_P_RANGE),
     temperature: clampNumber(value?.temperature, TEMPERATURE_RANGE),
+    repetitionPenalty: clampNumber(value?.repetitionPenalty, REPETITION_PENALTY_RANGE),
+    sampleSteps: Math.round(clampNumber(value?.sampleSteps, SAMPLE_STEPS_RANGE)),
+    seed: Math.round(clampNumber(value?.seed, SEED_RANGE)),
+    fragmentInterval: clampNumber(value?.fragmentInterval, FRAGMENT_INTERVAL_RANGE),
+    superSampling: value?.superSampling === true,
     speedFactor: clampNumber(value?.speedFactor, SPEED_RANGE),
   };
 }
@@ -56,6 +70,9 @@ export function normalizePresetForSave(preset: VoicePreset): VoicePreset {
     ...preset,
     textLanguage: normalizeTextLanguage(preset.textLanguage),
     promptLanguage: normalizeTextLanguage(preset.promptLanguage),
+    auxReferencePaths: [
+      ...new Set((preset.auxReferencePaths ?? []).map((path) => path.trim()).filter(Boolean)),
+    ],
     inferenceParams: normalizeInferenceParams(preset.inferenceParams),
   };
 }

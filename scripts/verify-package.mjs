@@ -5,9 +5,12 @@
  *   1. ZIP 内 manifest 版本 == package.json 版本（唯一版本源）
  *   2. 不含开发产物：localhost:3000、@vite/client、virtual:wxt、content_security_policy
  *   3. 不含 host_permissions（生产包按需申请，不能常驻）
- *   4. 必须包含所有 manifest 引用的文件（background、popup、options、workbench、offscreen）
+ *   4. 必须包含所有 manifest 引用的文件（background、popup、workbench、offscreen）
  *   5. 不包含 source map 与 sourceMappingURL
- *   6. 生成 content manifest（每个条目的 SHA-256），写入 .output/SHA256SUMS
+ *   6. minimum_chrome_version 等于代码实际要求的下限
+ *   7. 含 Apache-2.0 组件的许可证副本与第三方声明
+ *   8. 生成 content manifest（每个条目的 SHA-256），写入 .output/SHA256SUMS
+ *   9. 生成 ZIP 级哈希 .output/<zip 文件名>.sha256，供发布流水线校验整个包
  *
  * 用法：node scripts/verify-package.mjs
  */
@@ -16,9 +19,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
+/**
+ * 代码无条件调用 chrome.offscreen.hasDocument()，该 API 自 Chrome 150 提供。
+ * 改这里之前先改 wxt.config.ts 与调用点，三处必须一致。
+ */
+const REQUIRED_MIN_CHROME_VERSION = "150";
+
 const root = process.cwd();
 const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-const zipPath = resolve(root, ".output", `${pkg.name}-${pkg.version}-chrome.zip`);
+const zipName = `${pkg.name}-${pkg.version}-chrome.zip`;
+const zipPath = resolve(root, ".output", zipName);
 
 if (!existsSync(zipPath)) {
   console.error(`[verify] 缺少发布包: ${zipPath}\n先运行 pnpm zip`);
@@ -57,6 +67,13 @@ const errors = [];
 const manifest = JSON.parse(readZipEntry(zipPath, "manifest.json"));
 if (manifest.version !== pkg.version) {
   errors.push(`manifest.version(${manifest.version}) 与 package.json(${pkg.version}) 不一致`);
+}
+
+// 1.1 最低浏览器版本：缺失会让旧 Chrome 装上后在播放时抛 TypeError。
+if (manifest.minimum_chrome_version !== REQUIRED_MIN_CHROME_VERSION) {
+  errors.push(
+    `manifest.minimum_chrome_version 为 ${manifest.minimum_chrome_version ?? "(未设置)"}，应为 ${REQUIRED_MIN_CHROME_VERSION}`,
+  );
 }
 
 // 2. 开发产物
@@ -101,13 +118,7 @@ for (const entry of entries) {
 for (const file of referenced) {
   if (!entrySet.has(file)) errors.push(`manifest 引用的文件不在 zip 内: ${file}`);
 }
-const requiredHtml = [
-  "background.js",
-  "popup.html",
-  "options.html",
-  "workbench.html",
-  "offscreen.html",
-];
+const requiredHtml = ["background.js", "popup.html", "workbench.html", "offscreen.html"];
 for (const file of requiredHtml) {
   if (!entrySet.has(file)) errors.push(`缺少必需文件: ${file}`);
 }
@@ -136,6 +147,11 @@ for (const size of ["16", "48", "128"]) {
   }
 }
 
+// 4.2 许可文件：readability 与 dexie 是 Apache-2.0，分发时必须附许可证副本。
+for (const file of ["LICENSE.txt", "THIRD_PARTY_NOTICES.md", "licenses/Apache-2.0.txt"]) {
+  if (!entrySet.has(file)) errors.push(`缺少许可文件: ${file}（先运行 pnpm notices:sync）`);
+}
+
 // 5. source map
 if (entries.some((entry) => entry.endsWith(".map"))) errors.push("zip 内含 .map 文件");
 for (const entry of textEntries) {
@@ -155,6 +171,12 @@ for (const entry of entries.filter((item) => !item.endsWith("/"))) {
 }
 writeFileSync(resolve(root, ".output", "SHA256SUMS"), `${checksumLines.join("\n")}\n`, "utf8");
 
+// 7. ZIP 级哈希：SHA256SUMS 记录的是 ZIP 内每个文件，不能用来校验 ZIP 自身。
+// 下载者与发布流水线需要后者，两者用途不同，必须都生成。
+const zipSha = sha256(readFileSync(zipPath));
+const zipShaFile = `${zipName}.sha256`;
+writeFileSync(resolve(root, ".output", zipShaFile), `${zipSha}  ${zipName}\n`, "utf8");
+
 if (errors.length) {
   console.error("[verify] 发布包校验失败：");
   for (const error of errors) console.error(`  - ${error}`);
@@ -162,6 +184,7 @@ if (errors.length) {
 }
 
 console.log(`[verify] 发布包通过：${zipPath}`);
+console.log(`[verify] ZIP SHA-256: ${zipSha}`);
 console.log(
-  `[verify] ${entries.filter((e) => !e.endsWith("/")).length} 个文件，校验和写入 .output/SHA256SUMS`,
+  `[verify] ${entries.filter((e) => !e.endsWith("/")).length} 个文件，校验和写入 .output/SHA256SUMS 与 .output/${zipShaFile}`,
 );

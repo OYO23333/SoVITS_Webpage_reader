@@ -22,16 +22,16 @@ export default defineBackground(() => {
 
   registerMessageHandler({
     "article/create": (input) => createArticle(input),
-    "workbench/open": async ({ articleId, tabId }) => {
+    "workbench/open": async ({ articleId, tabId, tab }) => {
       const params = new URLSearchParams();
       if (articleId) params.set("articleId", articleId);
       if (tabId !== undefined) params.set("tabId", String(tabId));
+      if (tab) params.set("tab", tab);
       const query = params.toString();
       const url = chrome.runtime.getURL(`workbench.html${query ? `?${query}` : ""}`);
       // 生产 manifest 没有 tabs 权限，不能按 URL 查询；直接新开工作台更可靠。
       await chrome.tabs.create({ url });
     },
-    "options/open": () => chrome.runtime.openOptionsPage(),
     "article/last": async () => {
       // 优先最近编辑/保存的文章，避免 lastPlayback 把刚保存但未播放的文章遮住。
       const latest = await listArticles(1);

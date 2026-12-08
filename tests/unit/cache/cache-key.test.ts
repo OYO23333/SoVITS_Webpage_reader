@@ -41,7 +41,19 @@ describe("音频缓存键", () => {
     );
     const otherVoice = await createCacheKey(provider, { ...preset, voiceId: "other" }, "你好。");
     const revised = await createCacheKey(provider, { ...preset, revision: 2 }, "你好。");
+    const auxiliary = await createCacheKey(
+      provider,
+      { ...preset, auxReferencePaths: ["D:\\aux.wav"] },
+      "你好。",
+    );
+    const seeded = await createCacheKey(
+      provider,
+      { ...preset, inferenceParams: { seed: 42 } },
+      "你好。",
+    );
     expect(faster.cacheKey).not.toBe(base.cacheKey);
+    expect(auxiliary.cacheKey).not.toBe(base.cacheKey);
+    expect(seeded.cacheKey).not.toBe(base.cacheKey);
     expect(otherVoice.cacheKey).not.toBe(base.cacheKey);
     expect(revised.cacheKey).not.toBe(base.cacheKey);
   });

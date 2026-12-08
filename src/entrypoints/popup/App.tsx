@@ -54,14 +54,16 @@ export default function App() {
         <button type="button" onClick={openWorkbench}>
           阅读工作台
         </button>
-        <button type="button" onClick={() => chrome.runtime.openOptionsPage()}>
-          声音设置
-        </button>
       </div>
       <p className="hint">选区优先；没有选区时提取当前网页正文。</p>
       {progress.articleTitle && <p>{progress.articleTitle}</p>}
       <p>{STATUS_LABELS[progress.status] ?? progress.status}</p>
-      <ProgressBar current={progress.currentOrdinal} total={progress.totalSegments} />
+      <ProgressBar
+        current={progress.currentOrdinal}
+        total={progress.totalSegments}
+        synthesisReady={progress.synthesisReadyCount}
+        readingCompleted={progress.readingCompleted}
+      />
       <PlayerControls status={progress.status} disabled={!progress.articleId} />
       {(error || progress.error) && (
         <p className="error" role="alert">

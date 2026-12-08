@@ -39,9 +39,8 @@ entrypoints ──> components ──> stores
 | 入口                     | 职责                                                  |
 | ------------------------ | ----------------------------------------------------- |
 | `entrypoints/background` | 消息路由、文章/设置持久化、合成调度、播放会话、快捷键 |
-| `entrypoints/popup`      | 提取并朗读、快速播控、打开工作台/设置                 |
-| `entrypoints/options`    | 服务地址、角色、声音预设、缓存、历史设置              |
-| `entrypoints/workbench`  | 正文预览/编辑、分句点读、历史、设置                   |
+| `entrypoints/popup`      | 提取并朗读、快速播控、打开工作台                      |
+| `entrypoints/workbench`  | 正文预览/编辑、分句点读、历史、服务与声音设置         |
 | `entrypoints/offscreen`  | `HTMLAudioElement` 播放：文章播放器 + 独立试听        |
 | `entrypoints/reader.ts`  | 按需注入的内容脚本：提取、选区、高亮、悬浮控件挂载    |
 | `entrypoints/content`    | 选区读取、高亮定位、文本匹配                          |
@@ -55,7 +54,6 @@ src/
 │  ├─ reader.ts
 │  ├─ content/            selection / highlighter
 │  ├─ popup/
-│  ├─ options/
 │  ├─ workbench/
 │  └─ offscreen/          main.ts + audio-player.ts
 ├─ components/

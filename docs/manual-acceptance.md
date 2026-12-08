@@ -1,6 +1,6 @@
 # 人工验收清单
 
-> 更新：2026-12-06
+> 更新：2026-12-07（独立 Options 页已合并到工作台；变更项需重新验收）
 >
 > 用法：在目标 Windows Chrome 加载 `.output/chrome-mv3`，逐项勾选。失败项记录实际现象、控制台错误和复现步骤。
 >
@@ -13,14 +13,16 @@
 - [x] A3. 在 `chrome://extensions` 或扩展商店点击「提取并朗读」：出现“当前页面不允许扩展注入脚本”一类提示，不卡在“正在提取”。
 - [x] A4. Popup「阅读工作台」能打开 `workbench.html`，标题和正文正确载入。
 - [x] A5. 选区存在时优先朗读选区；无选区时提取全文。
+- [x] A6. Popup 不再显示「声音设置」；扩展详情不再提供独立选项页；浮层「打开完整设置」进入工作台声音设置。
 
 ## B. 悬浮控件
 
 - [x] B1. 悬浮图标默认右下，只有一个主图标，没有卫星按钮；图标完整可见、不越出视口；页面其他按钮仍可正常点击。
 - [x] B2. 点击图标展开面板；拖动图标后不会误展开/收起。
-- [x] B3. 面板内暂停/继续/停止/上一句/下一句有效，状态文案随播放变化。
-- [x] B4. 播放推进时浮层当前句和进度会更新（不是停在旧句子）。
-- [x] B5. 浮层「声音」页能显示当前服务/角色，保存和测试按钮为禁用；“打开完整设置”打开 `options.html`（Chrome 扩展选项页），不是工作台。
+- [x] B3. 面板内暂停/继续/终止/上一句/下一句有效；暂停继续后文合成，终止同时停止朗读和后文合成。
+- [x] B4. 播放推进时浮层当前句和双进度会更新：填充为全篇已就绪句数（含历史缓存命中），圆点为当前朗读句段中点，末句播完后圆点走到轨道末端。
+  - 2026-12-09 自动化真机证据：`pnpm test:real-tts` 每 500ms 采样 `playback/get`，观察到 `loading 合成 0/1 active=true` → `loading 合成 1/1 active=false` → `playing offset=234ms…6112ms` → `completed`，两条进度独立推进。
+- [x] B5. 浮层「声音」页能显示当前服务/角色，保存和测试按钮为禁用；“打开完整设置”打开 `workbench.html?tab=settings` 并选中声音设置。
 - [x] B6. 点击「隐藏」后图标和面板消失；再次从 Popup 的「阅读工作台」或「提取并朗读」可恢复显示。
 - [x] B7. 页面有重复句子时，高亮和滚动落在当前句，而不是第一处。
 
@@ -45,6 +47,9 @@
 - [x] D7. 历史上限改为 0：句子历史清空、文章历史隐藏；再改回非零：文章历史重新可见，但已删除的句子记录不复活；可重新合成朗读。
 - [x] D8. 清空音频缓存后用量归零；已进入播放的音频可能继续，历史句子在缓存失效后能重新合成，不反复停在合成中。
 
+- [x] D9. 请求超时以秒显示和编辑，默认 180 秒，存储仍为 `timeoutMs=180000`；Fabric 下除语速外的推理字段置灰且不发送。
+- [ ] D10. api_v2 下可编辑辅助参考音频、正文/参考语言、切分和推理参数；真实服务端返回 WAV（当前仅有映射单测）。
+
 ## E. 工作台与历史
 
 - [x] E1. 编辑标题或正文后分句列表清空；点“开始朗读”保存为新文章并正常播放。
@@ -57,27 +62,28 @@
 ## F. 安全与发布
 
 - [x] F1. 生产 manifest 无 `host_permissions`、无开发 CSP、无 `sidePanel`。
-- [ ] F2. 控制台/日志不出现完整正文、参考文本或 token。
+- [x] F2. 控制台/日志不出现完整正文、参考文本或 token。
+  - 2026-12-09 自动化真机证据：`real-fabric.spec.ts` 同时挂工作台页、Service Worker 与 Offscreen 文档的 `console`/`pageerror`，整条链路结束后错误 0 条；`release-zip.spec.ts` 同样为 0 条。
 - [x] F3. `pnpm release:package` 生成的 ZIP 可加载，`SHA256SUMS` 存在。
 - [x] F4. 已补 16/48/128 图标并接入 manifest；打包校验 PNG 尺寸。
 
-## 自动回归对应关系（2026-12-06）
+## 自动回归对应关系（2026-12-07）
 
-| 项目 | 自动证据                                                                                                         | 仍需人工确认                             |
-| ---- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| B1   | `tests/unit/floating/floating-panel.test.tsx`：默认右下、无卫星按钮、拖动限制在视口；`extract.spec.ts`：不挡点击 | 目标 Chrome 中图标完整可见、默认位置正确 |
-| B5   | `tests/unit/provider/options-panel-embedded.test.tsx`：服务/角色展示、保存/试听禁用、打开完整设置消息            | 真机点击后确实打开 `options.html`        |
-| B7   | `tests/unit/content/highlighter.test.ts`：重复句按上下文/序号定位并 `scrollIntoView`                             | 真机高亮颜色、滚动观感                   |
-| C2   | `playback.spec.ts`：播放中清缓存，暂停恢复后重新合成并新增 speech 请求                                           | 真机听感与状态文案                       |
-| C4   | `cold-start.spec.ts`：停止 Service Worker 后继续，恢复原句和偏移                                                 | Windows Chrome 实际回收时序              |
-| C7   | `playback.spec.ts`：真实 Offscreen 关闭后继续，重建并播放                                                        | 无                                       |
-| D3   | `options.spec.ts`：改地址后保存/试听均要求重新读取角色                                                           | 无                                       |
-| D6   | `options.spec.ts`：ftp/带账号密码地址被拒绝，原配置不变                                                          | 无                                       |
-| D7   | `options.spec.ts`：历史 0 后恢复最近文章，已删句子不复活，可重新播放                                             | 无                                       |
-| F1   | `release:package` 校验生产 manifest 无 host_permissions/CSP/sidePanel                                            | 无                                       |
-| F2   | `tests/unit/utils/error-summary.test.ts`：正文摘要截断、Bearer/token/密码字段/api_key 脱敏                       | 真机控制台抽查一次                       |
-| F3   | `release:package` 生成 ZIP + SHA256SUMS，`verify-package.mjs` 校验入口与图标                                     | 解包到干净 Chrome 复验一次               |
-| F4   | manifest/icons 与 `icon-16/48/128.png` 已生成，打包校验 PNG 尺寸                                                 | 工具栏与商店预览观感                     |
+| 项目 | 自动证据                                                                                                             | 仍需人工确认                                 |
+| ---- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| B1   | `tests/unit/floating/floating-panel.test.tsx`：默认右下、无卫星按钮、拖动限制在视口；`extract.spec.ts`：不挡点击     | 目标 Chrome 中图标完整可见、默认位置正确     |
+| B5   | `tests/unit/provider/options-panel-embedded.test.tsx`：服务/角色展示、保存/试听禁用、打开工作台设置消息              | 真机点击后打开 `workbench.html?tab=settings` |
+| B7   | `tests/unit/content/highlighter.test.ts`：重复句按上下文/序号定位并 `scrollIntoView`                                 | 真机高亮颜色、滚动观感                       |
+| C2   | `playback.spec.ts`：播放中清缓存，暂停恢复后重新合成并新增 speech 请求                                               | 真机听感与状态文案                           |
+| C4   | `cold-start.spec.ts`：停止 Service Worker 后继续，恢复原句和偏移；2026-12-09 在 Windows Chromium 上实跑通过          | 无                                           |
+| C7   | `playback.spec.ts`：真实 Offscreen 关闭后继续，重建并播放                                                            | 无                                           |
+| D3   | `options.spec.ts`：改地址后保存/试听均要求重新读取角色                                                               | 无                                           |
+| D6   | `options.spec.ts`：ftp/带账号密码地址被拒绝，原配置不变                                                              | 无                                           |
+| D7   | `options.spec.ts`：历史 0 后恢复最近文章，已删句子不复活，可重新播放                                                 | 无                                           |
+| F1   | `release:package` 校验生产 manifest 无 host_permissions/CSP/sidePanel                                                | 无                                           |
+| F2   | `tests/unit/utils/error-summary.test.ts` 脱敏单测 + `tests/real-tts/real-fabric.spec.ts` 真机三上下文控制台断言      | 无                                           |
+| F3   | `release:package` 生成 ZIP + SHA256SUMS；`tests/real-tts/release-zip.spec.ts` 解包到干净 profile 加载并断言 manifest | 无                                           |
+| F4   | manifest/icons 与 `icon-16/48/128.png` 已生成，打包校验 PNG 尺寸                                                     | 工具栏与商店预览观感                         |
 
 ## 概念与操作说明
 
@@ -93,4 +99,4 @@
 2. `OptionsPanel` 的 `cacheLimitBytes` 没有可配置入口，展示上限恒为默认 512 MB。
 3. 适配器 `testConnection`、`createSegments`、`getActiveConfiguration` 回退分支、`assertWeightsSupported` 仍缺直接单测。
 4. 历史恢复当前按 `updatedAt` 取最近 N 篇；若产品期望按其他排序，需要再确认。
-5. F2 已有摘要脱敏单测，仍建议在真实控制台抽查一次；真实 Windows Chrome 与 CI Chromium 的权限弹窗、SW 回收时序可能不同。
+5. F2 已由真机用例覆盖（工作台 / SW / Offscreen 三处 console 监听，0 条错误）。原生主机授权气泡无法自动化：`chrome.permissions.request` 需要在浏览器 UI 上点“允许”，profile 的 Secure Preferences 有 MAC 校验、手写 `granted_permissions` 会被丢弃（已实测）。因此「授权后合成」由 `real-fabric.spec.ts` 在同一份代码上覆盖，差异仅 manifest 注入的一行 `host_permissions`。

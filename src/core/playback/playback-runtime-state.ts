@@ -11,6 +11,9 @@ export class PlaybackRuntimeState {
   protected articleTitle = "";
   protected ordinal = 0;
   protected status: PlaybackStatus = "idle";
+  /** 仅记录内存会话；持久化恢复时不能假定此前预取仍完成。 */
+  protected synthesisReady = new Set<number>();
+  protected synthesisPending = new Set<number>();
   protected error: string | undefined;
   protected segmentOffsetMs = 0;
   protected sessionId: string | undefined;
@@ -36,8 +39,12 @@ export class PlaybackRuntimeState {
       ...(currentText ? { currentText } : {}),
       currentOrdinal: this.ordinal,
       totalSegments: this.segments.length,
+      synthesisReadyCount: this.synthesisReady.size,
+      synthesisTotal: this.segments.length,
+      synthesisActive: this.synthesisPending.size > 0,
       segmentOffsetMs: this.segmentOffsetMs,
       status: this.status,
+      ...(this.status === "completed" ? { readingCompleted: true } : {}),
       ...(this.error ? { error: this.error } : {}),
     };
   }

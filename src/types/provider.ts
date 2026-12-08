@@ -18,6 +18,11 @@ export interface InferenceParams {
   topK?: number;
   topP?: number;
   temperature?: number;
+  repetitionPenalty?: number;
+  sampleSteps?: number;
+  seed?: number;
+  fragmentInterval?: number;
+  superSampling?: boolean;
   speedFactor?: number;
 }
 
@@ -40,6 +45,8 @@ export interface VoicePreset {
   referenceMode: ReferenceMode;
   referenceAssetId?: string;
   promptAudioPath?: string;
+  /** api_v2 服务端辅助参考音频路径；Fabric OpenAI 兼容接口不支持。 */
+  auxReferencePaths?: string[];
   gptWeight?: string;
   sovitsWeight?: string;
   /** Fabric 角色 id 或名称，对应 OpenAI 兼容接口的 voice 字段。 */

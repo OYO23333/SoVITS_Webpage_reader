@@ -36,8 +36,13 @@ export function PlayerControls({
       >
         {pausable ? "暂停" : "继续"}
       </button>
-      <button data-testid="player-stop" disabled={disabled} onClick={() => control("stop")}>
-        停止
+      <button
+        data-testid="player-stop"
+        disabled={disabled}
+        onClick={() => control("stop")}
+        title="终止朗读并停止后文合成"
+      >
+        终止
       </button>
       <button
         data-testid="player-next"

@@ -5,7 +5,7 @@ export const STATUS_LABELS: Record<string, string> = {
   loading: "正在合成",
   playing: "播放中",
   paused: "已暂停",
-  stopped: "已停止",
+  stopped: "已终止",
   completed: "已读完",
   error: "失败",
 };

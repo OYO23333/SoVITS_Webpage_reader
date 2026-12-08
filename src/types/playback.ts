@@ -19,8 +19,15 @@ export interface PlaybackProgress {
   tabId?: number;
   currentOrdinal: number;
   totalSegments: number;
+  /** 当前会话已就绪的句数：缓存命中与新合成均计入。 */
+  synthesisReadyCount: number;
+  synthesisTotal: number;
+  /** 当前是否仍有合成任务在途或等待执行。 */
+  synthesisActive: boolean;
   segmentOffsetMs: number;
   status: PlaybackStatus;
+  /** 全篇朗读完成时圆点走到 100%；播放中圆点停在当前句段中点。 */
+  readingCompleted?: boolean;
   error?: string;
 }
 

@@ -39,6 +39,8 @@ describe("预设 revision", () => {
     expect(nextPresetRevision(saved, { ...PRESET, inferenceParams: { speedFactor: 1.5 } })).toBe(4);
     expect(nextPresetRevision(saved, { ...PRESET, promptText: "参考文本" })).toBe(4);
     expect(nextPresetRevision(saved, { ...PRESET, referenceMode: "asset" })).toBe(4);
+    expect(nextPresetRevision(saved, { ...PRESET, auxReferencePaths: ["D:\\aux.wav"] })).toBe(4);
+    expect(nextPresetRevision(saved, { ...PRESET, inferenceParams: { seed: 42 } })).toBe(4);
   });
 
   it("递增结果不会低于已有 revision", () => {
