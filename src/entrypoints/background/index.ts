@@ -7,7 +7,7 @@ import {
   listConfigurationVoices,
   updateSettings,
 } from "@/services/settings-service";
-import { parseBaseUrl } from "@/services/permission-service";
+import { canonicalizeBaseUrl } from "@/core/settings/base-url";
 import { testVoice } from "@/services/voice-test-service";
 import { getArticle, getSegments, listArticles } from "@/storage/repositories/article-repository";
 import { recoverInterruptedJobs } from "@/storage/repositories/progress-repository";
@@ -65,7 +65,7 @@ export default defineBackground(() => {
     "config/get": () => loadConfiguration(),
     "config/test": ({ provider, preset }) => testVoice(provider, preset),
     "config/voices": ({ provider }) =>
-      listConfigurationVoices({ ...provider, baseUrl: parseBaseUrl(provider.baseUrl) }),
+      listConfigurationVoices({ ...provider, baseUrl: canonicalizeBaseUrl(provider.baseUrl) }),
     "cache/clear": () => clearAudioCache(),
     "cache/usage": async () => ({
       bytes: await getCacheUsage(),
