@@ -22,6 +22,14 @@ describe("播放控制按钮", () => {
     expect(sendMessageMock).toHaveBeenCalledWith("playback/control", { action: "pause" });
   });
 
+  it("终止同时停止朗读和后文合成", () => {
+    render(<PlayerControls status="playing" />);
+    const button = screen.getByRole("button", { name: "终止" });
+    expect(button).toHaveAttribute("title", "终止朗读并停止后文合成");
+    fireEvent.click(button);
+    expect(sendMessageMock).toHaveBeenCalledWith("playback/control", { action: "stop" });
+  });
+
   it("paused 时显示继续并发送 resume", () => {
     render(<PlayerControls status="paused" />);
     const button = screen.getByTestId("player-toggle");

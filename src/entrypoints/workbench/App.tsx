@@ -32,6 +32,13 @@ export default function App() {
   const progress = usePlaybackProgress((message) => setError(message));
   const { tab, setTab } = useReaderStore();
 
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(location.search).get("tab");
+    if (requestedTab === "reader" || requestedTab === "history" || requestedTab === "settings") {
+      setTab(requestedTab);
+    }
+  }, [setTab]);
+
   const loadArticle = useCallback(async (id: string) => {
     const saved = await sendMessage("article/get", { articleId: id });
     setArticleId(id);
@@ -145,7 +152,7 @@ export default function App() {
             <span className="workbench__eyebrow">阅读工作台</span>
             <h1>{title || "选择一篇正文开始"}</h1>
           </div>
-          <button onClick={() => chrome.runtime.openOptionsPage()}>高级设置</button>
+          <button onClick={() => setTab("settings")}>高级设置</button>
         </header>
         {tab === "reader" && (
           <>
@@ -185,14 +192,23 @@ export default function App() {
               </button>
             </div>
             <div className="workbench__status" data-testid="playback-status">
-              <span>{STATUS_LABELS[progress.status] ?? progress.status}</span>
+              <span>
+                {progress.status === "paused" && progress.synthesisActive
+                  ? "已暂停（后文仍在合成）"
+                  : (STATUS_LABELS[progress.status] ?? progress.status)}
+              </span>
               <span>
                 {progress.totalSegments
                   ? `第 ${progress.currentOrdinal + 1} / ${progress.totalSegments} 句`
                   : "尚未开始"}
               </span>
             </div>
-            <ProgressBar current={progress.currentOrdinal} total={progress.totalSegments} />
+            <ProgressBar
+              current={progress.currentOrdinal}
+              total={progress.totalSegments}
+              synthesisReady={progress.synthesisReadyCount}
+              readingCompleted={progress.readingCompleted}
+            />
             <PlayerControls status={progress.status} disabled={!progress.articleId} />
             <div className="workbench__reader-grid">
               <section className="workbench__card">

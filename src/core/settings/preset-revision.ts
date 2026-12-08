@@ -16,6 +16,7 @@ function synthesisFields(preset: VoicePreset) {
     referenceMode: normalized.referenceMode,
     referenceAssetId: normalized.referenceAssetId ?? "",
     promptAudioPath: normalized.promptAudioPath ?? "",
+    auxReferencePaths: normalized.auxReferencePaths ?? [],
     gptWeight: normalized.gptWeight ?? "",
     sovitsWeight: normalized.sovitsWeight ?? "",
     voiceId: normalized.voiceId ?? "",

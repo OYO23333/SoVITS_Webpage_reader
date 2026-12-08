@@ -28,6 +28,7 @@ import {
   isResumablePlayback,
 } from "@/core/playback/playback-restore";
 import { buildHighlightPayload } from "@/core/playback/highlight-target";
+import { scanCachedSegments } from "@/core/playback/cached-segments";
 import {
   clearReaderHighlight,
   pushReaderHighlight,
@@ -96,6 +97,9 @@ export class PlaybackController extends PlaybackRuntimeState {
           this.activeVoicePresetId = restored.activeVoicePresetId;
           this.activeVoiceId = restored.activeVoiceId;
           this.activeSpeedFactor = restored.activeSpeedFactor;
+          this.synthesisReady.clear();
+          this.synthesisPending.clear();
+          void this.restoreCachedReady(restored.sessionId);
           retainSessionCacheKeys(
             restored.sessionId,
             restored.activeCacheKey ? [restored.activeCacheKey] : [],
@@ -230,6 +234,9 @@ export class PlaybackController extends PlaybackRuntimeState {
     this.activeVoicePresetId = "";
     this.activeVoiceId = undefined;
     this.activeSpeedFactor = 1;
+    this.synthesisReady.clear();
+    this.synthesisPending.clear();
+    void this.restoreCachedReady(session.id);
     void touchArticle(articleId).catch((error) => logger.error("刷新文章打开时间失败", error));
     await updatePlaybackState(articleId, {
       sessionId: session.id,
@@ -272,6 +279,7 @@ export class PlaybackController extends PlaybackRuntimeState {
         if (!segment) return;
         this.status = this.pauseRequested ? "paused" : "loading";
         this.error = undefined;
+        this.beginSynthesis(ordinal, false);
         this.publish();
         try {
           // 权重切换与合成未来也在同一 SerialScheduler 事务内。
@@ -289,6 +297,7 @@ export class PlaybackController extends PlaybackRuntimeState {
               { articleId, segmentId: segment.id, playbackSessionId: sessionId },
             );
           });
+          this.finishSynthesis(ordinal, true, sessionId);
           if (!this.isCurrentSegment(sessionId, ordinal, signal)) return;
           this.activeCacheKey = result.cacheKey;
           this.activeCacheGeneration = getCacheGeneration();
@@ -351,9 +360,11 @@ export class PlaybackController extends PlaybackRuntimeState {
             settings.prefetchCount,
             this.effectsState(),
             (id) => this.sessions.isCurrent(id),
+            this,
           );
           return; // ended 事件推进到下一句，避免 ended 前启动两个音频。
         } catch (error) {
+          this.finishSynthesis(ordinal, false, sessionId);
           if (!this.sessions.isCurrent(sessionId) || signal.aborted) return;
           releaseSessionCacheKeys(sessionId);
           this.error = toUserMessage(error);
@@ -381,7 +392,72 @@ export class PlaybackController extends PlaybackRuntimeState {
     }
   }
 
+  /** @internal 仅供 PlaybackEffects 在预取排队与完成时上报，不是外部消息入口。 */
+  beginSynthesis(ordinal: number, notify = true): void {
+    if (this.synthesisReady.has(ordinal) || this.synthesisPending.has(ordinal)) return;
+    this.synthesisPending.add(ordinal);
+    if (notify) this.publish();
+  }
+
+  /** @internal 供预取在强制续跑时跳过已就绪的句。 */
+  isSynthesisReady(ordinal: number): boolean {
+    return this.synthesisReady.has(ordinal);
+  }
+
+  /** @internal 旧会话回调在此被拦截，不能污染新会话的统计。 */
+  finishSynthesis(ordinal: number, ready: boolean, sessionId: string): void {
+    if (!this.sessions.isCurrent(sessionId)) return;
+    this.synthesisPending.delete(ordinal);
+    if (ready) this.synthesisReady.add(ordinal);
+    this.publish();
+  }
+
+  /**
+   * 会话开始/恢复时按全篇缓存键预置已就绪句：重新朗读时音频仍在缓存里，
+   * 不能只统计本次新合成/预取的句，否则进度填充永远不满。失败只影响进度显示。
+   */
+  private async restoreCachedReady(sessionId: string): Promise<void> {
+    try {
+      const { provider, preset } = await getActiveConfiguration();
+      if (!this.sessions.isCurrent(sessionId)) return;
+      const ordinals = await scanCachedSegments(this.segments, provider, preset, () =>
+        this.sessions.isCurrent(sessionId),
+      );
+      if (!this.sessions.isCurrent(sessionId)) return;
+      for (const ordinal of ordinals) this.synthesisReady.add(ordinal);
+      // 合成进度是瞬时内存态。run/finishSynthesis 的状态发布会带出新计数；
+      // 仅在 paused/停止推进时补一次广播，让暂停界面及时看到填充，且不卷入 start/stop 写竞态。
+      if (this.status === "paused" || this.status === "completed") this.publish();
+    } catch (error) {
+      logger.error("扫描已缓存分段失败", error);
+    }
+  }
+
+  private async prefetchFollowing(sessionId: string, signal: AbortSignal): Promise<void> {
+    if (!this.sessions.isCurrent(sessionId) || signal.aborted) return;
+    try {
+      const settings = await getSettings();
+      if (!this.sessions.isCurrent(sessionId) || signal.aborted) return;
+      await this.effects.prefetch(
+        sessionId,
+        signal,
+        this.ordinal,
+        settings.prefetchCount,
+        this.effectsState(),
+        (id) => this.sessions.isCurrent(id),
+        this,
+        // 暂停续跑：同一句的 prefetchKey 可能已被播放成功路径占用，这里必须强制再跑，
+        // 否则后文合成不启动、进度条不再更新。
+        { force: true },
+      );
+    } catch (error) {
+      // 预取失败不影响暂停状态；播放至该句时仍会通过主合成路径显示错误。
+      if (!signal.aborted) logger.error("暂停后的预取失败", error);
+    }
+  }
+
   private async markCompleted(): Promise<void> {
+    this.synthesisPending.clear();
     releaseSessionCacheKeys(this.sessionId);
     this.status = "completed";
     this.ordinal = Math.max(0, this.segments.length - 1);
@@ -495,7 +571,11 @@ export class PlaybackController extends PlaybackRuntimeState {
       if (this.status !== "playing" && this.status !== "loading") return;
       this.status = "paused";
       this.pauseRequested = true;
+      const sessionId = this.sessionId;
+      const session = this.sessions.continue(sessionId ?? "");
+      this.publish();
       await requestOffscreenControl({ action: "pause" });
+      if (sessionId && session) void this.prefetchFollowing(sessionId, session.signal);
     } else if (action === "resume") {
       if (this.status === "paused") {
         await this.resumePaused();
@@ -518,6 +598,7 @@ export class PlaybackController extends PlaybackRuntimeState {
       this.playRequestSequence++;
       releaseSessionCacheKeys(this.sessionId);
       this.sessions.stop();
+      this.synthesisPending.clear();
       this.status = "stopped";
       this.pauseRequested = false;
       this.sessionId = undefined;
@@ -664,6 +745,7 @@ export class PlaybackController extends PlaybackRuntimeState {
           settings.prefetchCount,
           this.effectsState(),
           (id) => this.sessions.isCurrent(id),
+          this,
         );
         return;
       }

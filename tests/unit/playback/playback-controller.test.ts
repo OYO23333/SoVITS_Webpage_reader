@@ -68,6 +68,9 @@ vi.mock("@/core/cache/audio-cache", () => ({
   wasCacheDeleted: vi.fn(() => false),
   wasCacheGenerationCleared: vi.fn(() => false),
 }));
+vi.mock("@/core/playback/cached-segments", () => ({
+  scanCachedSegments: vi.fn(() => Promise.resolve([])),
+}));
 vi.mock("@/utils/logger", () => ({ logger: { error: vi.fn() } }));
 
 import { PlaybackController } from "@/core/playback/playback-controller";
@@ -75,6 +78,7 @@ import { hasCachedAudio, wasCacheDeleted } from "@/core/cache/audio-cache";
 import { recordSegmentHistory } from "@/storage/repositories/history-repository";
 import { updatePlaybackState } from "@/storage/repositories/progress-repository";
 import { synthesizeSegment } from "@/services/synthesis-service";
+import { scanCachedSegments } from "@/core/playback/cached-segments";
 
 function fixture(articleId: string): void {
   articles.set(articleId, {
@@ -127,6 +131,8 @@ describe("PlaybackController 冷启动与并发", () => {
     fixture("b");
     vi.mocked(hasCachedAudio).mockResolvedValue(false);
     vi.mocked(wasCacheDeleted).mockReturnValue(false);
+    vi.mocked(scanCachedSegments).mockReset();
+    vi.mocked(scanCachedSegments).mockResolvedValue([]);
     vi.mocked(synthesizeSegment).mockReset();
     vi.mocked(synthesizeSegment).mockImplementation((text, _signal, _ids, context) =>
       Promise.resolve({ cacheKey: `${context?.articleId ?? ""}:${text}`, cached: false }),
@@ -169,6 +175,121 @@ describe("PlaybackController 冷启动与并发", () => {
         local: { get: () => Promise.resolve({}), set: () => Promise.resolve() },
       },
     });
+  });
+
+  it("重新朗读时按全篇缓存扫描预置已就绪句", async () => {
+    const first = segments.get("a")![0]!;
+    segments.set("a", [
+      first,
+      { ...first, id: "a-1", ordinal: 1, text: "第二句。", normalizedText: "第二句。" },
+      { ...first, id: "a-2", ordinal: 2, text: "第三句。", normalizedText: "第三句。" },
+    ]);
+    articles.get("a")!.segmentCount = 3;
+    // 前一遍合成留下的缓存：三句都已命中，无需重新合成即可把填充拉满。
+    vi.mocked(scanCachedSegments).mockResolvedValue([0, 1, 2]);
+    const controller = new PlaybackController();
+    await controller.start("a");
+    await vi.waitFor(() => expect(controller.snapshot.synthesisReadyCount).toBe(3));
+    expect(controller.snapshot.synthesisTotal).toBe(3);
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+    expect(controller.snapshot.synthesisReadyCount).toBe(3);
+  });
+
+  it("缓存扫描失败只影响进度显示，不打断播放", async () => {
+    vi.mocked(scanCachedSegments).mockRejectedValue(new Error("indexeddb 不可用"));
+    const controller = new PlaybackController();
+    await controller.start("a");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+    // 当前句由主合成路径计入；扫描失败不会把状态置为 error。
+    expect(controller.snapshot.synthesisReadyCount).toBe(1);
+    expect(controller.snapshot.error).toBeUndefined();
+  });
+
+  it("末句 ended 后 readingCompleted 让圆点走到末端", async () => {
+    const controller = new PlaybackController();
+    await controller.start("a");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+    const sessionId = controller.snapshot.sessionId!;
+    await controller.handleOffscreenEvent({ event: "ended", sessionId, ordinal: 0 });
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("completed"));
+    expect(controller.snapshot.readingCompleted).toBe(true);
+  });
+
+  it("暂停只暂停朗读，继续预取后文并统计缓存与合成完成的句数", async () => {
+    const first = segments.get("a")![0]!;
+    segments.set("a", [
+      first,
+      { ...first, id: "a-1", ordinal: 1, text: "第二句。", normalizedText: "第二句。" },
+      { ...first, id: "a-2", ordinal: 2, text: "第三句。", normalizedText: "第三句。" },
+    ]);
+    articles.get("a")!.segmentCount = 3;
+    settingsReady = Promise.resolve({ ...(await settingsReady), prefetchCount: 2 });
+    const controller = new PlaybackController();
+    await controller.start("a");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+    await vi.waitFor(() => expect(controller.snapshot.synthesisReadyCount).toBe(3));
+    expect(synthesizeSegment).toHaveBeenCalledTimes(3);
+
+    await controller.control("pause");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("paused"));
+    expect(controller.snapshot.synthesisReadyCount).toBe(3);
+    expect(controller.snapshot.synthesisActive).toBe(false);
+
+    await controller.control("stop");
+    expect(controller.snapshot.synthesisActive).toBe(false);
+  });
+
+  it("播放成功后暂停，会突破 prefetchKey 去重继续合成后文", async () => {
+    // 4 句：第 0 句播放成功后已触发一次 prefetch（key=a:0），随后用户暂停。
+    // 修复前：prefetchFollowing 用同一 ordinal 调 prefetch 被 prefetchKey 早退，
+    // 第 3 句永远不被合成，进度条停在 3/4。
+    const first = segments.get("a")![0]!;
+    segments.set("a", [
+      first,
+      { ...first, id: "a-1", ordinal: 1, text: "第二句。", normalizedText: "第二句。" },
+      { ...first, id: "a-2", ordinal: 2, text: "第三句。", normalizedText: "第三句。" },
+      { ...first, id: "a-3", ordinal: 3, text: "第四句。", normalizedText: "第四句。" },
+    ]);
+    articles.get("a")!.segmentCount = 4;
+    // prefetchCount=2，播放成功后只覆盖 1、2 句；第 3 句需暂停续跑才能触达。
+    settingsReady = Promise.resolve({ ...(await settingsReady), prefetchCount: 2 });
+    const controller = new PlaybackController();
+    await controller.start("a");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+    await vi.waitFor(() => expect(controller.snapshot.synthesisReadyCount).toBe(3));
+    expect(synthesizeSegment).toHaveBeenCalledTimes(3);
+
+    // 把 prefetchCount 调大到 3，暂停续跑应覆盖到第 3 句。
+    settingsReady = Promise.resolve({ ...(await settingsReady), prefetchCount: 3 });
+    await controller.control("pause");
+    await vi.waitFor(() => expect(controller.snapshot.synthesisReadyCount).toBe(4));
+    expect(controller.snapshot.status).toBe("paused");
+    expect(synthesizeSegment).toHaveBeenCalledTimes(4);
+  });
+
+  it("暂停 loading 会话也会启动后文预取", async () => {
+    const first = segments.get("a")![0]!;
+    segments.set("a", [
+      first,
+      { ...first, id: "a-1", ordinal: 1, text: "第二句。", normalizedText: "第二句。" },
+    ]);
+    articles.get("a")!.segmentCount = 2;
+    settingsReady = Promise.resolve({ ...(await settingsReady), prefetchCount: 1 });
+    let releaseCurrent: (() => void) | undefined;
+    vi.mocked(synthesizeSegment).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseCurrent = () => resolve({ cacheKey: "a:第一句。", cached: false });
+        }),
+    );
+    const controller = new PlaybackController();
+    await controller.start("a");
+    await vi.waitFor(() => expect(controller.snapshot.synthesisActive).toBe(true));
+    await controller.control("pause");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("paused"));
+    releaseCurrent?.();
+    await vi.waitFor(() => expect(controller.snapshot.synthesisReadyCount).toBe(2));
+    expect(controller.snapshot.status).toBe("paused");
   });
 
   it("清缓存后的 loading 会话重新合成，不采用已删除的旧音频", async () => {
@@ -260,6 +381,8 @@ describe("PlaybackController 冷启动与并发", () => {
     });
     await Promise.resolve();
     expect(controller.snapshot.currentOrdinal).toBe(1);
+    expect(controller.snapshot.synthesisReadyCount).toBe(0);
+    expect(controller.snapshot.synthesisActive).toBe(false);
     expect(recordSegmentHistory).not.toHaveBeenCalled();
   });
 

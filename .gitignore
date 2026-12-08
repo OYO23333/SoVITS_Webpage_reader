@@ -8,3 +8,13 @@ dist/
 .DS_Store
 playwright-report/
 test-results/
+.alma-snapshots
+
+# 由 scripts/sync-notices.mjs 从仓库根复制而来，不进版本库
+public/LICENSE.txt
+public/THIRD_PARTY_NOTICES.md
+public/licenses/
+
+# 本地工具产物
+.alma
+test-results-real-tts/

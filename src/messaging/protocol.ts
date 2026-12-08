@@ -18,10 +18,9 @@ export type MessageMap = {
   };
   "article/last": { request: undefined; response: import("@/types/article").Article[] };
   "workbench/open": {
-    request: { articleId?: string; tabId?: number };
+    request: { articleId?: string; tabId?: number; tab?: "reader" | "history" | "settings" };
     response: void;
   };
-  "options/open": { request: undefined; response: void };
   "playback/start": {
     request: { articleId: string; startOrdinal?: number; tabId?: number };
     response: PlaybackSnapshot;

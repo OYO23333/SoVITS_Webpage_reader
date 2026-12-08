@@ -55,7 +55,7 @@ pnpm zip            # 打包分发
 ```text
 接口类型：gpt-sovits-fabric-v1
 服务地址：http://127.0.0.1:9881/v1
-请求超时：180000 ms
+请求超时：180 秒（存储 `timeoutMs=180000`）
 角色：run_v1（run_v1）
 语速：1
 缓存上限：512 MB
@@ -71,9 +71,8 @@ src/
 │  ├─ background/index.ts     # Service Worker：消息路由、调度、快捷键
 │  ├─ reader.ts               # 按需注入的内容脚本（reader.js），提取 + 高亮 + 浮层挂载
 │  ├─ content/                # selection / highlighter（被 reader.ts 引用）
-│  ├─ popup/                  # 提取朗读、快速播控、工作台/设置入口
-│  ├─ options/                # 服务地址、声音预设、缓存、历史
-│  ├─ workbench/              # 正文编辑、分句点读、历史、设置
+│  ├─ popup/                  # 提取朗读、快速播控、工作台入口
+│  ├─ workbench/              # 正文编辑、分句点读、历史、服务与声音设置
 │  └─ offscreen/              # 音频播放（main.ts + audio-player.ts）
 ├─ core/                      # 领域逻辑：纯函数 + 播放/队列状态机
 │  ├─ extraction/  ├─ segmentation/  ├─ history/  ├─ settings/

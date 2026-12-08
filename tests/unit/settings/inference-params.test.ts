@@ -32,8 +32,23 @@ describe("合成参数规范化", () => {
         topP: -1,
         temperature: 9,
         speedFactor: 0.1,
+        repetitionPenalty: 0,
+        sampleSteps: 100,
+        seed: -2,
+        fragmentInterval: 2,
+        superSampling: true,
       }),
-    ).toMatchObject({ topK: 100, topP: 0, temperature: 2, speedFactor: 0.5 });
+    ).toMatchObject({
+      topK: 100,
+      topP: 0,
+      temperature: 2,
+      speedFactor: 0.5,
+      repetitionPenalty: 1,
+      sampleSteps: 64,
+      seed: -1,
+      fragmentInterval: 1,
+      superSampling: true,
+    });
 
     expect(normalizeInferenceParams({ speedFactor: Number.NaN }).speedFactor).toBe(1);
     expect(normalizeInferenceParams({ topK: 0 }).topK).toBe(1);
@@ -51,10 +66,12 @@ describe("合成参数规范化", () => {
       ...PRESET,
       textLanguage: "bad",
       promptLanguage: "ja",
+      auxReferencePaths: [" D:\\a.wav ", "D:\\a.wav", "", "D:\\b.wav"],
       inferenceParams: { speedFactor: 3 },
     });
     expect(normalized.textLanguage).toBe("zh");
     expect(normalized.promptLanguage).toBe("ja");
+    expect(normalized.auxReferencePaths).toEqual(["D:\\a.wav", "D:\\b.wav"]);
     expect(normalized.inferenceParams.speedFactor).toBe(2);
   });
 });

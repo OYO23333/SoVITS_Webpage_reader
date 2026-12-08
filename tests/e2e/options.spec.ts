@@ -19,8 +19,8 @@ test.describe("设置页", () => {
     await seedProviderConfig(workbench);
 
     const options = await context.newPage();
-    await options.goto(`chrome-extension://${extensionId}/options.html`);
-    await expect(options.getByRole("heading", { name: "GPT-SoVITS 设置" })).toBeVisible();
+    await options.goto(`chrome-extension://${extensionId}/workbench.html?tab=settings`);
+    await expect(options.getByRole("heading", { name: "让文章听起来像你想要的" })).toBeVisible();
     await expect(options.getByLabel("服务地址")).toHaveValue(MOCK_TTS_BASE_URL);
     await expect(options.getByLabel("声音预设名称")).toHaveValue("E2E Voice");
   });
@@ -28,7 +28,7 @@ test.describe("设置页", () => {
   test("修改服务地址会清空已读取的角色", async ({ workbench, extensionId, context }) => {
     await seedProviderConfig(workbench);
     const options = await context.newPage();
-    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await options.goto(`chrome-extension://${extensionId}/workbench.html?tab=settings`);
 
     const address = options.getByLabel("服务地址");
     await address.fill("http://127.0.0.1:19999/v1");
@@ -57,7 +57,7 @@ test.describe("设置页", () => {
     await waitForPlaybackStatus(workbench, ["stopped", "ready", "idle"]);
 
     const options = await context.newPage();
-    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await options.goto(`chrome-extension://${extensionId}/workbench.html?tab=settings`);
     // 等页面读完 cache/usage。
     await expect(options.getByText(/音频缓存 .* \/ .*/)).toBeVisible();
     await options.getByRole("button", { name: "清空音频缓存" }).click();
@@ -69,7 +69,7 @@ test.describe("设置页", () => {
   test("历史记录上限更新后回写 storage", async ({ workbench, extensionId, context }) => {
     await seedProviderConfig(workbench);
     const options = await context.newPage();
-    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await options.goto(`chrome-extension://${extensionId}/workbench.html?tab=settings`);
 
     const input = options.getByLabel("历史记录条数（0–50）");
     await input.fill("5");
@@ -86,7 +86,7 @@ test.describe("设置页", () => {
   test("非法服务地址被拒绝且原配置保持有效", async ({ workbench, extensionId, context }) => {
     await seedProviderConfig(workbench);
     const options = await context.newPage();
-    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await options.goto(`chrome-extension://${extensionId}/workbench.html?tab=settings`);
     for (const url of ["http://user:password@127.0.0.1:19881/v1", "ftp://example.com/v1"]) {
       await options.getByLabel("服务地址").fill(url);
       await options.getByRole("button", { name: "保存配置" }).click();

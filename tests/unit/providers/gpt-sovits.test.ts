@@ -154,11 +154,26 @@ describe("GPT-SoVITS Provider", () => {
       ...DEFAULT_PRESET,
       promptAudioPath: "D:\\ref.wav",
       promptText: "参考文本",
+      auxReferencePaths: ["D:\\aux.wav"],
+      inferenceParams: {
+        ...DEFAULT_PRESET.inferenceParams,
+        seed: 42,
+        repetitionPenalty: 1.1,
+        sampleSteps: 16,
+        fragmentInterval: 0.2,
+        superSampling: true,
+      },
     });
     expect(request).toMatchObject({
       text: "你好",
       text_lang: "zh",
       ref_audio_path: "D:\\ref.wav",
+      aux_ref_audio_paths: ["D:\\aux.wav"],
+      repetition_penalty: 1.1,
+      sample_steps: 16,
+      seed: 42,
+      fragment_interval: 0.2,
+      super_sampling: true,
       media_type: "wav",
       streaming_mode: false,
     });

@@ -34,6 +34,14 @@
   color: #78837f;
   font-size: 12px;
 }
+/* 实验性接口提示：用左侧色条区分，避免与普通说明混在一起被忽略。 */
+.reader-options__hint--warning {
+  padding: 8px 10px;
+  border-left: 3px solid #c8811f;
+  border-radius: 4px;
+  background: #fdf5e6;
+  color: #8a5a12;
+}
 .reader-options__group {
   padding: 16px;
   border: 1px solid #dfe5dc;
@@ -127,6 +135,31 @@
 .reader-options .advanced {
   margin-top: 14px;
 }
+.reader-options .reader-options__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reader-options .reader-options__check input {
+  width: auto;
+}
+.reader-options input:disabled,
+.reader-options select:disabled,
+.reader-options textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.reader-options .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.reader-options .fields label {
+  min-width: 0;
+}
+.reader-options textarea {
+  overflow-wrap: anywhere;
+}
 @media (prefers-color-scheme: dark) {
   .reader-options {
     color: #e1e8de;
@@ -151,5 +184,10 @@
   .reader-options__hint,
   .reader-options__storage p {
     color: #9cab99;
+  }
+  .reader-options__hint--warning {
+    border-left-color: #d99b3c;
+    background: #33280f;
+    color: #f0c477;
   }
 }

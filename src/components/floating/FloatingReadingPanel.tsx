@@ -257,8 +257,8 @@ export function FloatingReadingPanel({
                   <button
                     className="reader-floating__stop"
                     type="button"
-                    title="停止"
-                    aria-label="停止"
+                    title="终止朗读并停止后文合成"
+                    aria-label="终止"
                     disabled={!progress.articleId}
                     onClick={() => control("stop")}
                   >

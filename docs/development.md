@@ -49,7 +49,7 @@
 ```text
 接口类型：GPT-SoVITS Fabric（OpenAI 兼容）
 服务地址：http://127.0.0.1:9881/v1
-请求超时：180000 ms
+请求超时：180 秒（存储 `timeoutMs=180000`）
 声音预设：默认声音
 角色：run_v1（run_v1）
 语速：1
@@ -212,11 +212,11 @@ pnpm dev
 
 ### 4.2 扩展侧
 
-1. 打开扩展「声音设置」。
+1. 打开「阅读工作台 → 声音设置」。
 2. 接口类型选择「GPT-SoVITS Fabric（OpenAI 兼容）」。
 3. 服务地址必须以 `/v1` 结尾：
    `http://127.0.0.1:9881/v1`
-4. 请求超时保持 `180000`。Fabric 忙时最多排队 120 秒，超时还要覆盖推理时间。
+4. 请求超时保持 `180` 秒（存储字段为 `timeoutMs=180000`）。Fabric 忙时最多排队 120 秒，超时还要覆盖推理时间。
 5. 填写声音预设名称。
 6. 点击「读取角色」。首次会弹出 host 权限请求，允许 `http://127.0.0.1:9881/*`。
 7. 在角色下拉框选择角色，例如 `run_v1`。
@@ -267,9 +267,8 @@ src/
 │  ├─ background/index.ts     # 消息路由、合成调度、播放会话、快捷键
 │  ├─ reader.ts               # 按需注入的内容脚本 + 浮层挂载
 │  ├─ content/                # selection / highlighter
-│  ├─ popup/                  # 提取朗读、快速播控、工作台/设置入口
-│  ├─ options/                # Fabric / api_v2 配置、角色、缓存、历史
-│  ├─ workbench/              # 正文编辑、分句点读、历史、设置
+│  ├─ popup/                  # 提取朗读、快速播控、工作台入口
+│  ├─ workbench/              # 正文编辑、分句点读、历史、服务与声音设置
 │  └─ offscreen/              # main.ts + audio-player.ts（两个 Audio）
 ├─ core/
 │  ├─ extraction/             # Readability 清洗与正文块提取
@@ -321,7 +320,7 @@ Fabric 请求体：
 
 ### 7.3 播放
 
-1. 后续阅读 UI 调用 `playback/start`；Popup 只发送暂停、继续、停止和上下句控制。
+1. 后续阅读 UI 调用 `playback/start`；Popup 只发送暂停、继续、终止（协议 `stop`）和上下句控制。
 2. Background 创建会话，确保 Offscreen Document 存在。
 3. 按当前句优先、后续句预取调度合成。
 4. 通过 `offscreen/play` 让 Offscreen 加载并播放对应 `cacheKey`。
@@ -353,15 +352,15 @@ pnpm compile && pnpm test:coverage && pnpm lint && pnpm format:check
 
 E2E 测试需要 Chromium：`pnpm exec playwright install chromium`（首次）。
 
-当前基线（2026-12-06 回归）：
+当前基线（2026-12-08 本地回归）：
 
 - `pnpm compile`：通过
-- `pnpm test:coverage`：120 项单测通过，覆盖率 79.39% lines / 77.94% branches / 86.25% functions
+- `pnpm test:coverage`：28 文件 142 项单测通过，覆盖率 80.86% statements/lines / 78.33% branches / 87.14% functions
 - `pnpm test:e2e`：21 项通过（工作台、播放控制、缓存、SW 冷启动、Offscreen 重建、网页提取、挂起停止恢复、清缓存重合成、历史恢复）
 - `pnpm lint`：通过
 - `pnpm build`：通过
 - `pnpm format:check`：通过
-- `pnpm release:package`：2026-12-06 打包校验通过，无开发标记、无 host_permissions，含 16/48/128 图标与 SHA256SUMS
+- `pnpm release:package`：2026-12-08 打包校验通过，无开发标记、无 host_permissions，含 16/48/128 图标、`minimum_chrome_version: "150"`、许可文件、ZIP 级 `.sha256` 与包内逐文件 `SHA256SUMS`
 
 详见 `docs/testing-and-release.md`；需要人工验收的清单见 `docs/manual-acceptance.md`。
 

@@ -13,9 +13,13 @@ import type { ApiProfile, ProviderConfig, VoiceInfo, VoicePreset } from "@/types
 import "./options-panel.css";
 
 const PROFILE_LABELS: Record<ApiProfile, string> = {
-  "gpt-sovits-fabric-v1": "GPT-SoVITS Fabric（OpenAI 兼容）",
-  "gpt-sovits-api-v2": "GPT-SoVITS api_v2（POST /tts）",
+  "gpt-sovits-fabric-v1": "GPT-SoVITS Fabric（OpenAI 兼容，推荐）",
+  "gpt-sovits-api-v2": "GPT-SoVITS api_v2（POST /tts，实验性）",
 };
+
+/** 未在真实部署上验证的 Profile 必须显式提示，不能只靠选项文字。 */
+const EXPERIMENTAL_PROFILE_HINT =
+  "api_v2 尚未在真实 GPT-SoVITS 部署上完成 WAV 真机验证，不同版本的服务端可能返回错误或非 WAV 音频。正式支持的是 Fabric OpenAI 兼容接口。";
 
 const PROFILE_DEFAULT_URL: Record<ApiProfile, string> = {
   "gpt-sovits-fabric-v1": "http://127.0.0.1:9881/v1",
@@ -266,7 +270,7 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
           <button
             type="button"
             className="reader-options__secondary"
-            onClick={() => void sendMessage("options/open", undefined)}
+            onClick={() => void sendMessage("workbench/open", { tab: "settings" })}
           >
             打开完整设置
           </button>
@@ -293,6 +297,11 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
               ))}
             </select>
           </label>
+          {!isFabric && (
+            <p className="reader-options__hint reader-options__hint--warning" role="status">
+              {EXPERIMENTAL_PROFILE_HINT}
+            </p>
+          )}
           <label>
             服务地址
             <input
@@ -303,13 +312,14 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
           </label>
           <p className="reader-options__hint">Fabric 地址需包含 /v1，默认端口 9881。</p>
           <label>
-            请求超时（毫秒）
+            请求超时（秒）
             <input
               type="number"
-              min="1000"
-              value={provider.timeoutMs}
+              min="1"
+              step="1"
+              value={provider.timeoutMs / 1000}
               onChange={(event) =>
-                setProvider({ ...provider, timeoutMs: Number(event.target.value) })
+                setProvider({ ...provider, timeoutMs: Number(event.target.value) * 1000 })
               }
             />
           </label>

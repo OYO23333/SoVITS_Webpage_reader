@@ -8,24 +8,21 @@ import {
 } from "./fixtures";
 
 test.describe("阅读工作台 smoke", () => {
-  test("工作台页面可打开并且 Popup/Options 入口存在", async ({
-    workbench,
-    extensionId,
-    context,
-  }) => {
+  test("工作台、Popup 与设置入口可加载", async ({ workbench, extensionId, context }) => {
     await expect(workbench).toHaveTitle("阅读工作台");
     await expect(workbench.getByTestId("article-title")).toBeVisible();
     await expect(workbench.getByTestId("article-text")).toBeVisible();
     await expect(workbench.getByTestId("workbench-start")).toBeDisabled();
 
-    // Popup 与 Options 作为独立扩展页面也应可加载。
+    // 独立 Options 已移除，设置由工作台接管。
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect(popup.getByRole("button", { name: "阅读工作台" })).toBeVisible();
+    await expect(popup.getByRole("button", { name: "声音设置" })).toHaveCount(0);
 
     const options = await context.newPage();
-    await options.goto(`chrome-extension://${extensionId}/options.html`);
-    await expect(options.getByRole("heading", { name: "GPT-SoVITS 设置" })).toBeVisible();
+    await options.goto(`chrome-extension://${extensionId}/workbench.html?tab=settings`);
+    await expect(options.getByRole("heading", { name: "让文章听起来像你想要的" })).toBeVisible();
   });
 
   test("手动输入正文后保存并分句", async ({ workbench }) => {

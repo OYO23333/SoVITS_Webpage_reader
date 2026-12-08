@@ -12,6 +12,13 @@ import type { SerialScheduler } from "@/core/queue/synthesis-scheduler";
 import { getPrefetchOrdinals } from "@/core/queue/prefetch-policy";
 import { logger } from "@/utils/logger";
 
+export interface PlaybackSynthesisTracker {
+  beginSynthesis(ordinal: number, notify?: boolean): void;
+  finishSynthesis(ordinal: number, ready: boolean, sessionId: string): void;
+  /** force 续跑时跳过已就绪的句，避免重复触发合成与重复进度回调。 */
+  isSynthesisReady(ordinal: number): boolean;
+}
+
 export interface PlaybackEffectsState {
   articleId: string;
   articleTitle: string;
@@ -78,9 +85,13 @@ export class PlaybackEffects {
     count: number,
     state: PlaybackEffectsState,
     isCurrentSession: (sessionId: string) => boolean,
+    tracker: PlaybackSynthesisTracker,
+    options?: { force?: boolean },
   ): Promise<void> {
     const key = `${sessionId}:${currentOrdinal}`;
-    if (this.prefetchKey === key) return;
+    // force：暂停时续跑同一句的预取。此前播放成功后已把 prefetchKey 设为同一句，
+    // 不去重会导致暂停后后文合成根本不启动，进度条不再更新。
+    if (!options?.force && this.prefetchKey === key) return;
     // 预取数量为 0 或读取配置失败时不能占用 key，否则之后打开预取或配置恢复后
     // 同一句永远不会再尝试。
     if (count <= 0) return;
@@ -96,9 +107,18 @@ export class PlaybackEffects {
     const { provider, preset } = configuration;
     const ids = { providerId: provider.id, voicePresetId: preset.id };
     const ordinals = getPrefetchOrdinals(currentOrdinal, state.segments.length, count);
+    // 预取只增加单句任务，队列保持串行；整批注册 pending，暂停时才能看到后文在合成。
+    for (const index of ordinals) {
+      if (state.segments[index] && isCurrentSession(sessionId)) tracker.beginSynthesis(index);
+    }
     for (const index of ordinals) {
       const segment = state.segments[index];
-      if (!segment || !isCurrentSession(sessionId)) return;
+      if (!segment || !isCurrentSession(sessionId)) {
+        tracker.finishSynthesis(index, false, sessionId);
+        continue;
+      }
+      // 已就绪的句（缓存命中或本会话已合成）不必再排队，否则强制续跑会重复合成。
+      if (tracker.isSynthesisReady(index)) continue;
       try {
         await this.scheduler.enqueue(() =>
           synthesizeSegment(segment.normalizedText, signal, ids, {
@@ -107,7 +127,9 @@ export class PlaybackEffects {
             playbackSessionId: sessionId,
           }),
         );
+        tracker.finishSynthesis(index, true, sessionId);
       } catch {
+        tracker.finishSynthesis(index, false, sessionId);
         // 预取失败保留到用户播放到该句时显示；不能打断当前句。
       }
     }
