@@ -107,8 +107,8 @@ pnpm release:package
 产物：
 
 ```
-.output/gpt-sovits-reader-0.1.0-chrome.zip
-.output/gpt-sovits-reader-0.1.0-chrome.zip.sha256   # ZIP 自身哈希
+.output/gpt-sovits-reader-0.1.1-chrome.zip
+.output/gpt-sovits-reader-0.1.1-chrome.zip.sha256   # ZIP 自身哈希
 .output/SHA256SUMS                                  # ZIP 内逐文件哈希
 ```
 
@@ -146,11 +146,11 @@ pnpm compile && pnpm test:coverage && pnpm lint && pnpm format:check && pnpm tes
 pnpm release:package
 
 # 4. 打 tag 推送，触发 release job
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
-Release 附件：`gpt-sovits-reader-0.1.0-chrome.zip` + `gpt-sovits-reader-0.1.0-chrome.zip.sha256` + `SHA256SUMS`。
+Release 附件：`gpt-sovits-reader-0.1.1-chrome.zip` + `gpt-sovits-reader-0.1.1-chrome.zip.sha256` + `SHA256SUMS`。
 
 ### 版本管理
 

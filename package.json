@@ -1,6 +1,6 @@
 {
   "name": "gpt-sovits-reader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "网页正文阅读器、GPT-SoVITS 语音适配器与分句音频播放器",

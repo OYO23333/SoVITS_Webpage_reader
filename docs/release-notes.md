@@ -1,4 +1,4 @@
-# v0.1.0 — 首个可用版本
+# v0.1.1 — 配置与消息校验修复
 
 > 本文件是 GitHub Release 的正文，每次发版更新；发版前确认内容对应的是当前 `package.json` 的版本。
 
@@ -6,8 +6,8 @@
 
 ## 下载
 
-- `gpt-sovits-reader-0.1.0-chrome.zip` — 解压后用「加载已解压的扩展程序」安装
-- `gpt-sovits-reader-0.1.0-chrome.zip.sha256` — 整包校验
+- `gpt-sovits-reader-0.1.1-chrome.zip` — 解压后用「加载已解压的扩展程序」安装
+- `gpt-sovits-reader-0.1.1-chrome.zip.sha256` — 整包校验
 - `SHA256SUMS` — 解压后逐文件校验
 
 ## 前置条件
@@ -26,6 +26,13 @@
 - Service Worker 被回收后继续播放，恢复原句与偏移
 - 音频缓存（IndexedDB，LRU，上限 512 MiB）、试听与正文播放互不干扰
 
+## v0.1.1 修复与验证
+
+- 配置保存不变量下沉到服务层，统一保证配置更新的边界与一致性。
+- 收敛 base URL 规范化实现，避免地址处理逻辑分散。
+- 消息层新增运行时载荷校验与 sender 策略；拒绝非法载荷及不允许的消息来源。
+- 本地验证基线：29 个单元测试文件、156 项用例；E2E 与发布 ZIP 回归结果以本次发布验证为准。
+
 ## 已知限制
 
 - **旧 `api_v2` Profile 标为实验性**：代码路径完整，但尚未在真实 GPT-SoVITS 部署上完成 WAV 真机验证。日常使用请选 Fabric（OpenAI 兼容）。
@@ -36,8 +43,8 @@
 ## 校验安装包
 
 ```bash
-sha256sum --check gpt-sovits-reader-0.1.0-chrome.zip.sha256   # 整包
-unzip -q gpt-sovits-reader-0.1.0-chrome.zip -d extracted
+sha256sum --check gpt-sovits-reader-0.1.1-chrome.zip.sha256   # 整包
+unzip -q gpt-sovits-reader-0.1.1-chrome.zip -d extracted
 cd extracted && sha256sum --check ../SHA256SUMS                # 包内逐文件
 ```
 
