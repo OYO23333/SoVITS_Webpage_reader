@@ -2,6 +2,7 @@ import type { ProviderConfig, VoicePreset } from "@/types/provider";
 import { fingerprint } from "@/core/segmentation/fingerprint";
 import { SEGMENTER_VERSION } from "@/core/segmentation/constants";
 import { normalizeText } from "@/core/segmentation/normalize";
+import { canonicalizeBaseUrl } from "@/core/settings/base-url";
 
 /** 缓存键算法版本。指纹字段或编码方式变化时必须递增，让旧键自然失效。 */
 // v4：api_v2 新增辅助参考音频、采样与合成参数。
@@ -13,7 +14,7 @@ export async function createCacheKey(provider: ProviderConfig, preset: VoicePres
   const request = {
     cacheVersion: CACHE_VERSION,
     providerType: provider.type,
-    providerBaseUrl: provider.baseUrl.replace(/\/+$/, ""),
+    providerBaseUrl: canonicalizeBaseUrl(provider.baseUrl),
     apiProfile: provider.apiProfile,
     normalizedText: normalizeText(text),
     voicePresetId: preset.id,

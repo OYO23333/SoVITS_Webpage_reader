@@ -1,26 +1,8 @@
+import { canonicalizeBaseUrl } from "@/core/settings/base-url";
 import { AppError } from "@/utils/errors";
 
 const MAX_ERROR_BODY_BYTES = 300;
 const MAX_STRUCTURED_ERROR_BODY_BYTES = 16 * 1024;
-
-export function parseProviderUrl(value: string): URL {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new AppError("INVALID_URL", "服务地址格式无效");
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new AppError("INVALID_URL", "服务地址只允许 HTTP 或 HTTPS");
-  }
-  if (url.username || url.password) {
-    throw new AppError("INVALID_URL", "服务地址不能嵌入账号或密码");
-  }
-  url.pathname = url.pathname.replace(/\/$/, "");
-  url.search = "";
-  url.hash = "";
-  return url;
-}
 
 async function readTextLimited(response: Response, limit: number): Promise<string> {
   if (!response.body) return "";
@@ -131,11 +113,11 @@ export async function apiFetch<T>(
   if (parentSignal?.aborted) onAbort();
 
   try {
-    const url = parseProviderUrl(baseUrl);
+    const url = canonicalizeBaseUrl(baseUrl);
     // fetch 本身也纳入竞速：即使某个 fetch 实现不响应 AbortSignal，超时仍能结束。
     const response = await consumeWithAbort(
       () =>
-        fetch(`${url.origin}${url.pathname}${path}`, {
+        fetch(`${url}${path}`, {
           ...init,
           signal: controller.signal,
           credentials: "omit",

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { sendMessage } from "@/messaging/client";
 import { VOICE_TEST_ERROR } from "@/messaging/events";
-import { parseBaseUrl } from "@/services/permission-service";
+import { canonicalizeBaseUrl } from "@/core/settings/base-url";
 import { AdvancedParamsPanel } from "@/components/provider/AdvancedParamsPanel";
 import { clampHistoryLimit } from "@/core/history/history-policy";
 import { normalizePresetForSave } from "@/core/settings/inference-params";
@@ -99,7 +99,7 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
 
   function tryServiceUrl(value: string): string | undefined {
     try {
-      return parseBaseUrl(value);
+      return canonicalizeBaseUrl(value);
     } catch {
       return undefined;
     }
@@ -150,7 +150,7 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
     if (embedded || !globalThis.chrome?.permissions?.request) {
       throw new Error("浮层内不能申请主机权限，请打开扩展设置页修改并保存。");
     }
-    const origin = new URL(parseBaseUrl(provider.baseUrl)).origin;
+    const origin = new URL(canonicalizeBaseUrl(provider.baseUrl)).origin;
     const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
     if (!granted) throw new Error("未授予该 TTS 服务地址的访问权限");
   }
@@ -180,7 +180,7 @@ export default function OptionsPanel({ embedded = false }: { embedded?: boolean 
   }
 
   function validate(): void {
-    parseBaseUrl(provider.baseUrl);
+    canonicalizeBaseUrl(provider.baseUrl);
     if (isFabric) {
       if (!preset.voiceId?.trim()) throw new Error("请先点击“读取角色”，选择一个 Fabric 角色");
       if (!voicesLoadedBaseUrl) throw new Error("请先读取当前服务的角色列表");

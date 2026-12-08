@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
 import type { ProviderConfig, VoicePreset } from "@/types/provider";
 import { clampHistoryLimit } from "@/core/history/history-policy";
 import { getProvider } from "@/providers/registry";
-import { parseBaseUrl } from "@/services/permission-service";
+import { canonicalizeBaseUrl } from "@/core/settings/base-url";
 import { normalizePresetForSave } from "@/core/settings/inference-params";
 import { nextPresetRevision } from "@/core/settings/preset-revision";
 import { getActiveConfiguration } from "@/storage/repositories/preset-repository";
@@ -23,7 +23,7 @@ export async function saveConfiguration(
   provider: ProviderConfig,
   preset: VoicePreset,
 ): Promise<void> {
-  const canonicalProvider = { ...provider, baseUrl: parseBaseUrl(provider.baseUrl) };
+  const canonicalProvider = { ...provider, baseUrl: canonicalizeBaseUrl(provider.baseUrl) };
   const normalized = normalizePresetForSave({ ...preset, providerId: canonicalProvider.id });
   const previous = await db.voicePresets.get(normalized.id);
   const saved = { ...normalized, revision: nextPresetRevision(previous, normalized) };
