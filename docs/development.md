@@ -2,7 +2,7 @@
 
 > 文档版本：v2
 >
-> 更新日期：2026-12-06
+> 更新日期：2026-12-09
 >
 > 适用版本：GPT-SoVITS Reader 0.1.0（WXT 0.19 / Chrome MV3）
 >
@@ -19,6 +19,7 @@
 - 2026-12-03：完成多模块代码审查；修正已经修复却仍标为待办的问题，新增播放回归测试，并补充当前功能边界与剩余风险。
 - 2026-12-05：接入自动化测试与打包环境；完成结构优化（Offscreen 播放器归位、浮层组件独立、控制器拆分、死代码清理）。
 - 2026-12-06：补齐人工验收项对应的自动回归；修复清缓存后恢复、历史关闭再开启、非法地址校验；补 16/48/128 图标与发布包校验；日志摘要增加敏感字段脱敏。
+- 2026-12-09：同步当前测试规模，补充消息载荷运行时校验与发送方策略说明。
 
 ## 当前架构状态（2026-12-06）
 
@@ -32,17 +33,17 @@
 
 ## 1. 当前状态
 
-| 项目                                            | 状态                                                                                |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
-| GPT-SoVITS Fabric `GET /v1/audio/voices`        | 本机实测通过                                                                        |
-| GPT-SoVITS Fabric `POST /v1/audio/speech`       | 本机实测返回 WAV                                                                    |
-| 扩展设置页「读取角色」                          | 本机实测通过，角色 `run_v1` 可选中                                                  |
-| 扩展「连接测试与试听」                          | 2026-12-02 本机实测连接成功                                                         |
-| 网页提取、分句、保存、分句朗读                  | Popup 提取朗读、Workbench 编辑/点读、页面浮层播控已接入；真实 Chrome 交互待人工验收 |
-| 高级合成参数（语言/切分/采样/语速）             | 已实现，按 Profile 条件显示                                                         |
-| 文章/句子历史协议与 `segmentHistory`（0–50 条） | 已实现，schema v3；修改上限立即裁剪/隐藏，Workbench 可查看                          |
-| 旧 `gpt-sovits-api-v2`（`POST /tts`）           | 已实现，未在真实部署验证                                                            |
-| Playwright E2E                                  | 已接入，21 项通过（含 SW 冷启动恢复、Offscreen 重建、清缓存重合成、历史恢复）       |
+| 项目                                            | 状态                                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| GPT-SoVITS Fabric `GET /v1/audio/voices`        | 本机实测通过                                                                                   |
+| GPT-SoVITS Fabric `POST /v1/audio/speech`       | 本机实测返回 WAV                                                                               |
+| 扩展设置页「读取角色」                          | 本机实测通过，角色 `run_v1` 可选中                                                             |
+| 扩展「连接测试与试听」                          | 2026-12-02 本机实测连接成功                                                                    |
+| 网页提取、分句、保存、分句朗读                  | Popup 提取朗读、Workbench 编辑/点读、页面浮层播控已接入；真实 Chrome 交互待人工验收            |
+| 高级合成参数（语言/切分/采样/语速）             | 已实现，按 Profile 条件显示                                                                    |
+| 文章/句子历史协议与 `segmentHistory`（0–50 条） | 已实现，schema v3；修改上限立即裁剪/隐藏，Workbench 可查看                                     |
+| 旧 `gpt-sovits-api-v2`（`POST /tts`）           | 已实现，未在真实部署验证                                                                       |
+| Playwright E2E                                  | 已接入，当前 5 个 spec / 21 项用例（含 SW 冷启动恢复、Offscreen 重建、清缓存重合成、历史恢复） |
 
 本轮实测配置：
 
@@ -255,6 +256,8 @@ Background → Popup / 后续阅读 UI 的 reader:playback-changed 事件
 关键约束：
 
 - `offscreen/play`、`offscreen/control`、`offscreen/voice-test` 只能由 Offscreen 注册 handler；background 注册同名 handler 会抢消息，表现为“显示播放中但无声”。
+- 消息入口按类型执行字段级运行时校验：`src/messaging/validate.ts` 的 `validatePayload` 校验字段是否存在、类型与枚举是否匹配，业务约束仍由各 handler 负责。
+- `src/messaging/sender-policy.ts` 的 `SENDER_POLICY` / `isSenderAllowed` 按消息类型限制来源：`extension-page` 指扩展 HTML 页面；`extension-context` 指无 `sender.tab` 的扩展内部上下文（也包含扩展页面），Offscreen 消息只接受此类来源；`content-script` 指带 `sender.tab` 且 URL 不是扩展页面的本扩展内容脚本。配置写入等敏感操作仅允许 `extension-page`。所有类别都要求 `sender.id` 等于当前扩展 ID；被拒来源静默忽略，非法载荷返回 `{ ok: false, error }`，不会进入业务 handler。
 - Service Worker 不是常驻播放器。当前会话写入 `chrome.storage.session` 的 `reader:activePlayback`，冷启动时由 `SessionRegistry.adopt()` 接管 Offscreen 中仍在播放的会话。
 - 音频不通过 `chrome.runtime` 消息传递，只传 `cacheKey`，由 Offscreen 从 IndexedDB 读取 Blob。
 - 试听缓存使用 `voice-test:` 前缀，播完即删。
@@ -280,7 +283,7 @@ src/
 ├─ providers/gpt-sovits/      # api-client / fabric-client / mapper / parser
 ├─ services/                  # article / synthesis / playback-gateway / offscreen / settings / voice-test / tab-reading
 ├─ storage/                   # Dexie schema、repositories、migrations
-├─ messaging/                 # protocol.ts、handlers/register.ts
+├─ messaging/                 # protocol.ts、handlers/register.ts、validate.ts、sender-policy.ts
 ├─ stores/                    # Zustand（player / reader / use-playback-progress）
 ├─ components/                # player / floating / reader / history / provider
 └─ types/ utils/
@@ -352,14 +355,15 @@ pnpm compile && pnpm test:coverage && pnpm lint && pnpm format:check
 
 E2E 测试需要 Chromium：`pnpm exec playwright install chromium`（首次）。
 
-当前基线（2026-12-08 本地回归）：
+当前基线（2026-12-09 本地核对）：
 
-- `pnpm compile`：通过
-- `pnpm test:coverage`：28 文件 142 项单测通过，覆盖率 80.86% statements/lines / 78.33% branches / 87.14% functions
-- `pnpm test:e2e`：21 项通过（工作台、播放控制、缓存、SW 冷启动、Offscreen 重建、网页提取、挂起停止恢复、清缓存重合成、历史恢复）
-- `pnpm lint`：通过
-- `pnpm build`：通过
-- `pnpm format:check`：通过
+- `pnpm compile`：通过（2026-12-08 基线）
+- `pnpm test`：28 个测试文件 / 151 项用例通过（2026-12-09 实测）
+- `pnpm test:coverage`：与 `pnpm test` 使用同一 Vitest 套件并生成覆盖率报告；本轮未重跑，历史覆盖率不作为当前基线
+- `pnpm test:e2e`：当前 5 个 spec / 21 项用例（工作台、播放控制、缓存、SW 冷启动、Offscreen 重建、网页提取、挂起停止恢复、清缓存重合成、历史恢复）；本轮以 `playwright test --list` 核对，未重跑
+- `pnpm lint`：通过（2026-12-08 基线）
+- `pnpm build`：通过（2026-12-08 基线）
+- `pnpm format:check`：通过（2026-12-08 基线）
 - `pnpm release:package`：2026-12-08 打包校验通过，无开发标记、无 host_permissions，含 16/48/128 图标、`minimum_chrome_version: "150"`、许可文件、ZIP 级 `.sha256` 与包内逐文件 `SHA256SUMS`
 
 详见 `docs/testing-and-release.md`；需要人工验收的清单见 `docs/manual-acceptance.md`。
@@ -419,7 +423,7 @@ E2E 测试需要 Chromium：`pnpm exec playwright install chromium`（首次）�
 ### 仍然保留的风险
 
 1. **真实 Chrome 的人工验收**：SW 回收、Offscreen 重建、原生权限弹窗、工具栏 Popup 生命周期已在 E2E 中用 Chromium 覆盖主要路径，但目标 Windows Chrome 仍需按本文第 8 节复跑。
-2. **E2E 稳定性**：本机 21 项连续两轮全通过；`mockReset` fixture 已保证用例间隔离，`cold-start` 改为轮询真实偏移而非固定等待。仍需观察 CI/Windows 差异，失败时保留 trace。
+2. **E2E 稳定性**：当前共 5 个 spec / 21 项用例；`mockReset` fixture 已保证用例间隔离，`cold-start` 改为轮询真实偏移而非固定等待。仍需观察 CI/Windows 差异，失败时保留 trace。
 3. **未接入能力**：清洗选项（跳过代码块/链接/括号）与站点规则尚未实现，当前只做 Readability + 正文块提取。
 4. **消息协议集成测试**：Offscreen 专属路由、错误信封仍缺少 `tests/integration` 覆盖。
 5. **真实 Fabric 与发布包**：本轮 E2E 使用 mock TTS；真实 Fabric 音质、长文本性能和 ZIP 解包加载仍需人工复验。
