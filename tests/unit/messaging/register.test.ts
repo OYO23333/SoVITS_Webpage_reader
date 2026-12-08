@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExtensionMessage, MessageResponse } from "@/messaging/protocol";
+import type { ExtensionMessage, MessageMap, MessageResponse } from "@/messaging/protocol";
 
 const EXTENSION_ID = "test-extension-id";
 const EXTENSION_BASE = `chrome-extension://${EXTENSION_ID}/`;
@@ -7,7 +7,7 @@ const EXTENSION_BASE = `chrome-extension://${EXTENSION_ID}/`;
 type Listener = (
   message: ExtensionMessage,
   sender: chrome.runtime.MessageSender,
-  sendResponse: (response: MessageResponse<"playback/get">) => void,
+  sendResponse: (response: MessageResponse<keyof MessageMap>) => void,
 ) => boolean | undefined;
 
 let listener: Listener;
@@ -17,96 +17,112 @@ function stubChrome(): void {
     runtime: {
       id: EXTENSION_ID,
       getURL: (path: string) => `${EXTENSION_BASE}${path}`,
-      onMessage: {
-        addListener: (next: Listener) => {
-          listener = next;
-        },
-      },
+      onMessage: { addListener: (next: Listener) => (listener = next) },
     },
   });
 }
 
-function dispatch(sender: Partial<chrome.runtime.MessageSender>): Promise<unknown> {
-  const message: ExtensionMessage = {
-    protocolVersion: 1,
-    type: "playback/get",
-    requestId: "req-1",
-    payload: undefined,
-  };
+function dispatch<K extends keyof MessageMap>(
+  type: K,
+  payload: unknown,
+  sender: Partial<chrome.runtime.MessageSender>,
+): Promise<unknown> {
+  const message = { protocolVersion: 1, type, requestId: "req-1", payload } as ExtensionMessage;
   return new Promise((resolve) => {
     const handled = listener(
       message,
       { id: EXTENSION_ID, ...sender } as chrome.runtime.MessageSender,
-      resolve as (response: MessageResponse<"playback/get">) => void,
+      resolve as (response: MessageResponse<keyof MessageMap>) => void,
     );
     if (!handled) resolve("ignored");
   });
 }
 
-async function loadHandler() {
+async function loadHandler(handlers: Partial<Record<keyof MessageMap, ReturnType<typeof vi.fn>>>) {
   vi.resetModules();
   stubChrome();
-  const { registerMessageHandler, isExtensionContext, isExtensionPage } =
-    await import("@/messaging/handlers/register");
-  const handler = vi.fn(() =>
-    Promise.resolve({
-      sessionId: "",
-      articleId: "",
-      articleTitle: "",
-      currentText: "",
-      currentOrdinal: 0,
-      totalSegments: 0,
-      synthesisReadyCount: 0,
-      synthesisTotal: 0,
-      synthesisActive: false,
-      segmentOffsetMs: 0,
-      status: "idle" as const,
-    }),
-  );
-  registerMessageHandler({ "playback/get": handler });
-  return { handler, isExtensionContext, isExtensionPage };
+  const { registerMessageHandler } = await import("@/messaging/handlers/register");
+  registerMessageHandler(handlers as never);
 }
 
-describe("消息来源校验", () => {
+describe("消息注册处理器", () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
+    stubChrome();
   });
 
-  it("接受扩展页面与内容脚本，拒绝其它扩展 id", async () => {
-    const { handler } = await loadHandler();
+  it("按消息 type 分发给已注册处理器", async () => {
+    const playbackGet = vi.fn().mockResolvedValue({ status: "idle" });
+    const settingsUpdate = vi.fn().mockResolvedValue({ theme: "dark" });
+    await loadHandler({ "playback/get": playbackGet, "settings/update": settingsUpdate });
 
-    await dispatch({ url: `${EXTENSION_BASE}popup.html` });
-    await dispatch({ url: "https://example.com/", tab: { id: 7 } as chrome.tabs.Tab });
-    expect(handler).toHaveBeenCalledTimes(2);
-
-    const rejected = await dispatch({ id: "other-extension", url: `${EXTENSION_BASE}popup.html` });
-    expect(rejected).toBe("ignored");
-    expect(handler).toHaveBeenCalledTimes(2);
+    await expect(dispatch("playback/get", undefined, { url: `${EXTENSION_BASE}popup.html` })).resolves.toEqual({
+      ok: true,
+      data: { status: "idle" },
+    });
+    await expect(
+      dispatch("settings/update", { theme: "dark" }, { url: `${EXTENSION_BASE}options.html` }),
+    ).resolves.toEqual({ ok: true, data: { theme: "dark" } });
+    expect(playbackGet).toHaveBeenCalledWith(undefined);
+    expect(settingsUpdate).toHaveBeenCalledWith({ theme: "dark" });
   });
 
-  it("拒绝既非扩展页面、也没有 tab 的来源", async () => {
-    const { handler } = await loadHandler();
-    const rejected = await dispatch({ url: "https://evil.example/script.js" });
-    expect(rejected).toBe("ignored");
+  it("载荷校验失败时返回用户可见错误且不调用处理器", async () => {
+    const handler = vi.fn();
+    await loadHandler({ "settings/update": handler });
+
+    await expect(
+      dispatch("settings/update", { playbackRate: "fast" }, { url: `${EXTENSION_BASE}options.html` }),
+    ).resolves.toEqual({ ok: false, error: "消息载荷格式无效" });
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("Offscreen 使用的 isExtensionContext 排除内容脚本", async () => {
-    const { isExtensionContext, isExtensionPage } = await loadHandler();
-    const contentScript = {
+  it("config/save 仅允许扩展页面发送", async () => {
+    const { isSenderAllowed } = await import("@/messaging/sender-policy");
+    const page = { id: EXTENSION_ID, url: `${EXTENSION_BASE}options.html` } as chrome.runtime.MessageSender;
+    const content = {
       id: EXTENSION_ID,
       url: "https://example.com/",
       tab: { id: 7 } as chrome.tabs.Tab,
     } as chrome.runtime.MessageSender;
-    const offscreen = {
-      id: EXTENSION_ID,
-      url: `${EXTENSION_BASE}offscreen.html`,
-    } as chrome.runtime.MessageSender;
-    const serviceWorker = { id: EXTENSION_ID } as chrome.runtime.MessageSender;
+    expect(isSenderAllowed("config/save", page)).toBe(true);
+    expect(isSenderAllowed("config/save", content)).toBe(false);
+  });
 
-    expect(isExtensionPage(contentScript)).toBe(false);
-    expect(isExtensionContext(contentScript)).toBe(false);
-    expect(isExtensionContext(offscreen)).toBe(true);
-    expect(isExtensionContext(serviceWorker)).toBe(true);
+  it("offscreen/event 仅允许扩展上下文发送", async () => {
+    const { isSenderAllowed } = await import("@/messaging/sender-policy");
+    const context = { id: EXTENSION_ID } as chrome.runtime.MessageSender;
+    const content = {
+      id: EXTENSION_ID,
+      url: "https://example.com/",
+      tab: { id: 7 } as chrome.tabs.Tab,
+    } as chrome.runtime.MessageSender;
+    expect(isSenderAllowed("offscreen/event", context)).toBe(true);
+    expect(isSenderAllowed("offscreen/event", content)).toBe(false);
+  });
+
+  it("playback/get 允许内容脚本发送", async () => {
+    const { isSenderAllowed } = await import("@/messaging/sender-policy");
+    const content = {
+      id: EXTENSION_ID,
+      url: "https://example.com/",
+      tab: { id: 7 } as chrome.tabs.Tab,
+    } as chrome.runtime.MessageSender;
+    expect(isSenderAllowed("playback/get", content)).toBe(true);
+  });
+
+  it("非法来源会被静默拒绝，不调用 sendResponse", async () => {
+    const handler = vi.fn().mockResolvedValue({ status: "idle" });
+    await loadHandler({ "playback/get": handler });
+    const sendResponse = vi.fn();
+    const handled = listener(
+      { protocolVersion: 1, type: "playback/get", requestId: "req-1", payload: undefined },
+      { id: "other-extension", url: `${EXTENSION_BASE}popup.html` } as chrome.runtime.MessageSender,
+      sendResponse,
+    );
+
+    expect(handled).toBeUndefined();
+    expect(sendResponse).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
   });
 });
