@@ -22,13 +22,13 @@
 
 ### v0.2.0 — 论文输入与可靠恢复
 
-| 必须交付                                                                                                            | 工程落点                                                                                                                                                                                                      | 对应文档/章节                     |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| PDF 文件导入、文本抽取、页码/段落定位；抽取结果进入现有文章与分句链，不另建播放链。                                 | [落点: `src/core/extraction/pdf/`、`src/services/article-service.ts`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]                                                      | `prd-pdf-epub.md` §3.1、§4 P1、§8 |
-| EPUB 打开、章节导航、章节文本抽取；保留章节顺序与来源定位。                                                         | [落点: `src/core/extraction/epub/`、`src/entrypoints/workbench/`、`src/types/article.ts`、`src/messaging/validate.ts`]                                                                                        | `prd-pdf-epub.md` §3.1、§4 P3、§8 |
-| Chrome 最低版本从 150 降至 116，使用 `runtime.getContexts()` 探测 Offscreen；打包断言与单测同步。                   | [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/unit/services/offscreen-service.test.ts`、`tests/real-tts/release-zip.spec.ts`] | `ux-boundaries.md` A1、A3         |
-| 冷启动续播的 `run()` 在 `offscreen/play` 前静默确保 Offscreen；创建失败时不发布 `playing`，展示“点击继续”重试入口。 | [落点: `src/core/playback/playback-controller.ts`、`src/components/player/PlaybackStatus.tsx`、`src/components/floating/FloatingReadingPanel.tsx`]                                                            | `ux-boundaries.md` A2             |
-| 版本号事实源改为 `package.json`，发布包与 CI 对 manifest、zip、版本门槛作一致性断言；同步过时文案。                 | [落点: `package.json`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/real-tts/release-zip.spec.ts`、`README.md`、`docs/`]                                                 | 待补（v0.2 设计轮）               |
+| 必须交付                                                                                                                                                                                 | 工程落点                                                                                                                                                                                                      | 对应文档/章节                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| PDF 文件导入、文本抽取、页码/段落定位；抽取结果进入现有文章与分句链，不另建播放链。                                                                                                      | [落点: `src/core/extraction/pdf/`、`src/services/article-service.ts`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]                                                      | `prd-pdf-epub.md` §3.1、§4 P1、§8 |
+| EPUB 打开、章节导航、章节文本抽取；保留章节顺序与来源定位。                                                                                                                              | [落点: `src/core/extraction/epub/`、`src/entrypoints/workbench/`、`src/types/article.ts`、`src/messaging/validate.ts`]                                                                                        | `prd-pdf-epub.md` §3.1、§4 P3、§8 |
+| Chrome 最低版本从 150 降至 **119**，使用 `runtime.getContexts()` 探测 Offscreen；打包断言与单测同步。119 下限由 PDF.js `6.5.438` 的 `Promise.withResolvers` 基线决定，116 不再作为目标。 | [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/unit/services/offscreen-service.test.ts`、`tests/real-tts/release-zip.spec.ts`] | `ux-boundaries.md` A1、A3         |
+| 冷启动续播的 `run()` 在 `offscreen/play` 前静默确保 Offscreen；创建失败时不发布 `playing`，展示“点击继续”重试入口。                                                                      | [落点: `src/core/playback/playback-controller.ts`、`src/components/player/PlaybackStatus.tsx`、`src/components/floating/FloatingReadingPanel.tsx`]                                                            | `ux-boundaries.md` A2             |
+| 版本号事实源改为 `package.json`，发布包与 CI 对 manifest、zip、版本门槛作一致性断言；同步过时文案。                                                                                      | [落点: `package.json`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/real-tts/release-zip.spec.ts`、`README.md`、`docs/`]                                                 | 待补（v0.2 设计轮）               |
 
 **明确不做：** 不做云端文件上传、账号同步、PDF 注释编辑、复杂版面 OCR、DRM 解密或收费。PDF/EPUB 的解析依赖须单独评估包体积、许可证与扩展包验收；不因首版输入扩展而改动播放协议。
 
@@ -37,17 +37,19 @@
 **验收口径：**
 
 - 一份含可抽取文本的 PDF 与一份多章节 EPUB 均能导入；章节/页内容可预览、编辑、分句、朗读，刷新工作台后文章仍可打开。
-- Chrome 116、120、150 三个版本均能完成 Offscreen 创建、试听和文章播放；Chrome 116 上 SW 冷启动恢复时首句成功出声，或者出现明确的继续提示，不能静默显示“播放中”。
-- `pnpm compile`、`pnpm test`、`pnpm lint`、`pnpm format:check`、`pnpm build`、`pnpm zip` 通过；发布包检查 manifest 版本与 package 版本一致，最低版本为 116。
+- Chrome 119、120、150 三个版本均能完成 Offscreen 创建、试听和文章播放；Chrome 119 上 SW 冷启动恢复时首句成功出声，或者出现明确的继续提示，不能静默显示“播放中”。不安排 Chrome 116 测试；低于 119 由安装阶段拒绝。
+- `pnpm compile`、`pnpm test`、`pnpm lint`、`pnpm format:check`、`pnpm build`、`pnpm zip` 通过；发布包检查 manifest 版本与 package 版本一致，最低版本为 119。
+
+> 版本事实：0.1.1 的运行时与 manifest 目前仍是 Chrome 150；上表是 v0.2.0 的目标口径，不代表代码已支持 119。
 
 ### v0.3.0 — 声音选择与缓存可控
 
-| 必须交付                                                                                                                                                               | 工程落点                                                                                                                                                                                        | 对应文档/章节             |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| 支持文章级多角色分配；切换边界可预览，历史分句不因改角色而错用旧音频。                                                                                                 | [落点: `src/types/article.ts`、`src/core/playback/playback-controller.ts`、`src/core/cache/cache-key.ts`、`src/messaging/protocol.ts`、`src/entrypoints/workbench/`]                            | 待补（v0.3 设计轮）       |
-| 缓存面板展示文档、音色、占用、最后使用；支持按文档清理与全量清理（schema v4 以 `articleCacheRefs` 表建立文章—缓存多对多关联，`audioCacheMeta` 保存音色 id/revision）。 | [落点: `src/storage/db.ts`、`src/storage/migrations/index.ts`、`src/core/cache/audio-cache.ts`、`src/core/cache/eviction-policy.ts`、`src/storage/repositories/`、`src/entrypoints/workbench/`] | `ux-boundaries.md` B2、B3 |
-| 采用预淘汰水位（初始 85%）并暴露清理失败状态；清理仍保护正在播放的键，操作可重试。                                                                                     | [落点: `src/services/synthesis-service.ts`、`src/core/cache/eviction-policy.ts`、`src/messaging/protocol.ts`]                                                                                   | `ux-boundaries.md` B1、B3 |
-| 首句与后续句的调度优先级分离；优先合成当前播放位置的短句，不改变实际朗读顺序。                                                                                         | [落点: `src/core/queue/synthesis-scheduler.ts`、`src/core/playback/playback-controller.ts`、`src/core/segmentation/segment-text.ts`]                                                            | `ux-boundaries.md` C1、C2 |
+| 必须交付                                                                                                                                                                                                                                                       | 工程落点                                                                                                                                                                                        | 对应文档/章节             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 支持文章级多角色分配；切换边界可预览，历史分句不因改角色而错用旧音频。                                                                                                                                                                                         | [落点: `src/types/article.ts`、`src/core/playback/playback-controller.ts`、`src/core/cache/cache-key.ts`、`src/messaging/protocol.ts`、`src/entrypoints/workbench/`]                            | 待补（v0.3 设计轮）       |
+| 缓存面板展示文档、占用、最后使用；支持按文档清理与全量清理。文档维度用 `audioCacheMeta` + `synthesisJobs`（含 `articleId`/`segmentId`/`cacheKey`）聚合，不新增 `articleCacheRefs` 表；音色维度因现有两张表都无 preset 关联，标为决策待定，面板不承诺音色分组。 | [落点: `src/storage/db.ts`、`src/storage/migrations/index.ts`、`src/core/cache/audio-cache.ts`、`src/core/cache/eviction-policy.ts`、`src/storage/repositories/`、`src/entrypoints/workbench/`] | `ux-boundaries.md` B2、B3 |
+| 采用预淘汰水位（初始 85%）并暴露清理失败状态；清理仍保护正在播放的键，操作可重试。                                                                                                                                                                             | [落点: `src/services/synthesis-service.ts`、`src/core/cache/eviction-policy.ts`、`src/messaging/protocol.ts`]                                                                                   | `ux-boundaries.md` B1、B3 |
+| 首句与后续句的调度优先级分离；优先合成当前播放位置的短句，不改变实际朗读顺序。                                                                                                                                                                                 | [落点: `src/core/queue/synthesis-scheduler.ts`、`src/core/playback/playback-controller.ts`、`src/core/segmentation/segment-text.ts`]                                                            | `ux-boundaries.md` C1、C2 |
 
 **明确不做：** 不提供跨段落自动配音时间线、按人物识别角色、远程缓存同步或用户自定义淘汰脚本；缓存水位不承诺突破浏览器 IndexedDB 配额。
 
@@ -55,7 +57,7 @@
 
 - 一篇文章可为段落指定两个不同预设；合成缓存键与预设指纹匹配，切换后旧音频不会冒充新角色。
 - 达到 85% 水位后触发清理；清理结果、失败与被保护键均可在 UI 看见；清理失败不伪报容量已下降。
-- 缓存用量页面展示文档/音色/字节数/最后使用时间；按文档清理后相关 Blob 与元数据一致删除。
+- 缓存用量页面展示文档/字节数/最后使用时间；按文档清理后相关 Blob 与元数据一致删除。音色分组在 schema 补上 preset 关联前不承诺。
 - 冷缓存下首句先于后文进入播放；读序严格不变，播放、暂停、停止竞态回归测试通过。
 
 ### v0.4.0 — 扩展 Provider 边界与本地极客工作流
@@ -97,7 +99,7 @@
 | 必须交付                                                                                      | 工程落点                                                                                                        | 对应文档/章节       |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
 | 固化文档导入、网页提取、分句编辑、播放恢复、声音选择和缓存管理的契约；迁移可重复且可回滚。    | [落点: `src/storage/migrations/`、`src/messaging/protocol.ts`、`docs/architecture.md`]                          | 待补（v1.0 设计轮） |
-| 对 Chrome 116+ 做版本矩阵回归，重点覆盖 SW/Offscreen 生命周期、权限请求、缓存损坏与更新迁移。 | [落点: `tests/e2e/`、`tests/unit/`、`docs/manual-acceptance.md`]                                                | 待补（v1.0 设计轮） |
+| 对 Chrome 119+ 做版本矩阵回归，重点覆盖 SW/Offscreen 生命周期、权限请求、缓存损坏与更新迁移。 | [落点: `tests/e2e/`、`tests/unit/`、`docs/manual-acceptance.md`]                                                | 待补（v1.0 设计轮） |
 | 发布流程由版本事实源驱动，生成可复核的 zip 与校验和；文档中不再存在矛盾版本号。               | [落点: `package.json`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`docs/testing-and-release.md`] | 待补（v1.0 设计轮） |
 | 发布 MIT 许可与第三方声明；Freemium 能力边界仍只作为内部扩展点，不开启商业化流程。            | [落点: `LICENSE`、`scripts/verify-package.mjs`、`src/types/provider.ts`]                                        | 待补（v1.0 设计轮） |
 
@@ -106,7 +108,7 @@
 **验收口径：**
 
 - 发布清单中的每个检查均有 CI 或人工验收结果；扩展升级后文章、音频元数据、配置和播放状态符合迁移契约。
-- 116、120、150 版本矩阵中，网页、PDF、EPUB 输入和 Offscreen 冷启动恢复均无静默失败。
+- 119、120、150 版本矩阵中，网页、PDF、EPUB 输入和 Offscreen 冷启动恢复均无静默失败。
 - 许可、隐私说明、最低版本、包内 manifest 与 README 的版本信息一致。
 
 ## 3. RICE 候选排序
@@ -122,7 +124,7 @@
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----: | -----: | ---------: | -----------: | ------: | ---: |
 | PDF 阅读 [落点: `src/core/extraction/pdf/`、`src/services/article-service.ts`、`src/types/article.ts`、`src/entrypoints/workbench/`]             |     5 |      3 |       0.85 |            5 |    2.55 |    1 |
 | EPUB 阅读 [落点: `src/core/extraction/epub/`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]                 |     5 |      3 |       0.80 |            5 |    2.40 |    2 |
-| Chrome 116 降级与 Offscreen 探测 [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`]                      |     5 |      2 |       0.90 |            5 |    1.80 |    3 |
+| Chrome 119 降级与 Offscreen 探测 [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`]                      |     5 |      2 |       0.90 |            5 |    1.80 |    3 |
 | 缓存治理与可见清理结果 [落点: `src/core/cache/eviction-policy.ts`、`src/core/cache/audio-cache.ts`、`src/entrypoints/workbench/`]                |     4 |      2 |       0.80 |            4 |    1.60 |    4 |
 | 首句延迟优化 [落点: `src/core/playback/playback-controller.ts`、`src/core/queue/synthesis-scheduler.ts`、`src/services/offscreen-service.ts`]    |     5 |      2 |       0.70 |            5 |    1.40 |    5 |
 | 上架 Chrome Web Store [落点: `docs/testing-and-release.md`、`scripts/verify-package.mjs`、`docs/product/`]                                       |     4 |      2 |       0.70 |            5 |    1.12 |    6 |
@@ -133,16 +135,16 @@
 | i18n [落点: `public/_locales/`、`src/entrypoints/`、`src/components/`]                                                                           |     2 |      1 |       0.55 |            4 |    0.28 |   11 |
 | 模型权重自动切换 [落点: `src/providers/gpt-sovits/weight-controller.ts`、`src/core/playback/playback-controller.ts`、`src/components/provider/`] |     2 |      1 |       0.30 |            6 |    0.10 |   12 |
 
-**Confidence 逐项依据：** PDF 0.85——现有 Article/分句/播放链路可复用，主要未知是 PDF.js worker、包体积与复杂版面；EPUB 0.80——同样可复用文章链路，但 ZIP/目录导航解析尚无 Spike；Chrome 116 0.90——运行时仅三处探测且调用签名不变，剩余不确定性是 Chrome 116 真机回归；缓存治理 0.80——轻量统计与 LRU 已有，文档—缓存关联需新增 schema；首句延迟 0.70——重复配置读取已观察到，但本地合成耗时随机器和 Fabric 负载变化；CWS 0.70——发布包校验已存在，商店材料与审核结果未知；多角色 0.65——缓存键已有音色指纹，文章级选择与切换边界未实现；第二 Provider 0.53——R1 的 HTTP/WAV 方案估算 2–3 人日，但 VoicePreset/API Profile 数据契约仍偏 GPT-SoVITS；站点规则 0.55——现有 Readability 可复用，站点差异与规则维护成本未采样；参考音频 0.45——现有引用字段不等于上传能力，Fabric 侧管理契约未开放；i18n 0.55——仓库已有 zh_CN/en locale 目录，React 文案覆盖面尚未盘点；权重自动切换 0.30——扩展字段存在但 Fabric 当前拒绝，受上游阻塞。
+**Confidence 逐项依据：** PDF 0.85——现有 Article/分句/播放链路可复用，主要未知是 PDF.js worker、包体积与复杂版面；EPUB 0.80——同样可复用文章链路，但 ZIP/目录导航解析尚无 Spike；Chrome 119 0.90——运行时仅三处探测且调用签名不变，剩余不确定性是 Chrome 119 真机回归；缓存治理 0.80——轻量统计与 LRU 已有，文档—缓存关联需新增 schema；首句延迟 0.70——重复配置读取已观察到，但本地合成耗时随机器和 Fabric 负载变化；CWS 0.70——发布包校验已存在，商店材料与审核结果未知；多角色 0.65——缓存键已有音色指纹，文章级选择与切换边界未实现；第二 Provider 0.53——R1 的 HTTP/WAV 方案估算 2–3 人日，但 VoicePreset/API Profile 数据契约仍偏 GPT-SoVITS；站点规则 0.55——现有 Readability 可复用，站点差异与规则维护成本未采样；参考音频 0.45——现有引用字段不等于上传能力，Fabric 侧管理契约未开放；i18n 0.55——仓库已有 zh_CN/en locale 目录，React 文案覆盖面尚未盘点；权重自动切换 0.30——扩展字段存在但 Fabric 当前拒绝，受上游阻塞。
 
-**排序解释：** PDF/EPUB 是锁定的首发优先级，排在兼容性和治理项前；Chrome 116 影响范围广，但主要是平台适配，Impact 取 2。参考音频上传与权重切换因 Fabric 当前接口限制而降置信度。RICE 是相对顺序，不是用户数或承诺工期。
+**排序解释：** PDF/EPUB 是锁定的首发优先级，排在兼容性和治理项前；Chrome 119 影响范围广，但主要是平台适配，Impact 取 2。参考音频上传与权重切换因 Fabric 当前接口限制而降置信度。RICE 是相对顺序，不是用户数或承诺工期。
 
 ## 4. 工期砍半时的 MoSCoW
 
 v0.2.0 缩为约半程时，只保留以下三个 **Must**：
 
 1. **Must：PDF/EPUB 最小可读闭环。** 文件导入、文本抽取、预览、分句并进入既有播放；复杂排版和注释功能延后。[落点: `src/core/extraction/`、`src/services/article-service.ts`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]
-2. **Must：Chrome 116+ 与 Offscreen 探测替换。** 更新 `getContexts()` 调用、最低版本与发布断言，避免 116 用户安装后遇到 API 缺失。[落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`、`tests/unit/services/offscreen-service.test.ts`]
+2. **Must：Chrome 119+ 与 Offscreen 探测替换。** 更新 `getContexts()` 调用、最低版本与发布断言，避免 119–149 用户安装后遇到 `hasDocument` 缺失。[落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`、`tests/unit/services/offscreen-service.test.ts`]
 3. **Must：恢复播放先确保 Offscreen。** 冷启动时先静默恢复文档；失败显示“点击继续”而非假播放，并以真实 Offscreen 应答作为 `playing` 成功信号。[落点: `src/core/playback/playback-controller.ts`、`src/services/offscreen-service.ts`、`src/components/player/PlaybackStatus.tsx`、`tests/e2e/cold-start.spec.ts`]
 
 **Should：** PDF/EPUB 定位信息精细化 [落点: `src/core/extraction/`、`src/types/article.ts`]；兼容矩阵的额外 Chrome 版本 [落点: `tests/e2e/`、`docs/manual-acceptance.md`]；缓存清理失败可见反馈 [落点: `src/core/cache/eviction-policy.ts`、`src/entrypoints/workbench/`]。
@@ -161,19 +163,19 @@ v0.2.0 缩为约半程时，只保留以下三个 **Must**：
 | GPT-SoVITS 上游对参考音频上传/传输的支持                | 高（阻塞上传功能）   | 参考音频上传           | 现有 Profile 只接受角色或服务端路径；前端 UI 不构成端到端能力（R1 `docs/product/tech-boundaries.md:237-250`）。                                   |
 | Chrome Web Store 审核与政策变更                         | 中（发布时间不确定） | 上架商店               | 资料、权限说明与产物校验可本地完成；审核时长不纳入工程人日，也不以审核通过替代功能验收。                                                          |
 | IndexedDB 配额及清理时机                                | 中                   | 缓存治理               | 现有 512 MiB 是应用软上限，不能代表浏览器实际可用配额；预淘汰与失败提示需要保留当前播放保护键。                                                   |
-| Chrome 116 上 `runtime.getContexts()` 与 Offscreen 行为 | 高（v0.2 发布门槛）  | 最低版本降级、恢复播放 | 用真实 Chrome 116 回归 API 探测、创建、冷启动恢复；不能只依赖类型检查或 mock。                                                                    |
+| Chrome 119 上 `runtime.getContexts()` 与 Offscreen 行为 | 高（v0.2 发布门槛）  | 最低版本降级、恢复播放 | 用真实 Chrome 119 回归 API 探测、创建、冷启动恢复；不能只依赖类型检查或 mock。                                                                    |
 | 文档事实与代码版本号漂移                                | 中                   | 发布质量               | 将版本源、最低 Chrome 版本都纳入 CI 与 zip 断言；发布文档通过脚本或检查清单同步。                                                                 |
 
 ## 6. 版本号治理：单一事实源
 
-**方案：** `package.json.version` 是扩展版本唯一事实源；WXT manifest 只消费该值，不另写 `manifest.version`。最低 Chrome 版本用一个版本常量模块生成/校验 WXT、发布脚本与 CI 断言，避免 116/150 在多处手工复制。若短期不做生成式常量，至少由 CI 解析实际构建产物并对照唯一配置值；不能只靠注释约定。
+**方案：** `package.json.version` 是扩展版本唯一事实源；WXT manifest 只消费该值，不另写 `manifest.version`。最低 Chrome 版本用一个版本常量模块生成/校验 WXT、发布脚本与 CI 断言，避免 119/150 在多处手工复制。若短期不做生成式常量，至少由 CI 解析实际构建产物并对照唯一配置值；不能只靠注释约定。
 
 **必须同步或由脚本验证的位置：**
 
 | 位置                                                                                                           | 作用                                 | R1 已读到的行/治理动作                                                                        |
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
 | `package.json`                                                                                                 | 扩展版本唯一事实源                   | WXT 从 package 读取版本（`wxt.config.ts:26-27` 注释；manifest 生成见 `wxt.config.ts:19-28`）  |
-| `wxt.config.ts`                                                                                                | `minimum_chrome_version` 与 manifest | 当前声明 150；降级时改为 116，并由 CI 对照（R1 `docs/product/tech-boundaries.md:290-297`）    |
+| `wxt.config.ts`                                                                                                | `minimum_chrome_version` 与 manifest | 当前声明 150；v0.2 目标改为 119，并由 CI 对照（R1 `docs/product/tech-boundaries.md:290-297`） |
 | `scripts/verify-package.mjs`                                                                                   | zip 版本、最低 Chrome 断言           | `REQUIRED_MIN_CHROME_VERSION` 当前 150（R1 `docs/product/tech-boundaries.md:294-299`）        |
 | `.github/workflows/ci.yml`                                                                                     | 生产 manifest 断言                   | 当前版本断言需同步最低 Chrome 版本（R1 `docs/product/tech-boundaries.md:297`）                |
 | `tests/real-tts/release-zip.spec.ts`                                                                           | release zip 版本门槛测试             | R1 指出断言当前为 `150`（`docs/product/tech-boundaries.md:298`）                              |
@@ -192,7 +194,7 @@ v0.2.0 缩为约半程时，只保留以下三个 **Must**：
 ## 7. 排期依赖顺序
 
 1. 先验证 PDF/EPUB 解析器、worker 与包体积，再定 v0.2 文件导入边界。
-2. 同一 v0.2 迭代完成 Chrome 116 探测与冷启动恢复修复；两者共用真实浏览器验收窗口。
+2. 同一 v0.2 迭代完成 Chrome 119 探测与冷启动恢复修复；两者共用真实浏览器验收窗口。
 3. 缓存可见性与多角色属于 v0.3；不得因缓存优化删掉正在播放的保护键。
 4. Provider capabilities 先于第二 Provider；权重切换与上传只有在上游契约可用后才从阻塞列表移入排期。
 5. i18n 与商店资料从 v0.5 开始，不能让商店审核时长挡住本地开发验收。

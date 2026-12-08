@@ -5,13 +5,13 @@
 
 ## 0 结论摘要
 
-1. Chrome 下限可以从 150 降到 116：运行时代码里只有 `src/services/offscreen-service.ts` 的三处 `chrome.offscreen.hasDocument()` 需要 150，替换为 `chrome.runtime.getContexts()`（116+）即可，播放与试听调用方无需改动。
+1. Chrome 下限可以从 150 降到 119：运行时代码里只有 `src/services/offscreen-service.ts` 的三处 `chrome.offscreen.hasDocument()` 需要 150，替换为 `chrome.runtime.getContexts()`（116+）即可，播放与试听调用方无需改动。**最终目标版本为 119，不是 116**——116 本身足以运行现有代码，但 PDF.js `6.5.438` 依赖 `Promise.withResolvers`（Chrome 119+），v0.2 引入 PDF 后运行时最低由它决定；详见 §1.4。
 2. `hasDocument` 在本项目里只承担「文档是否已存在」的探测；并发去重由模块级 `creating` Promise 完成，替换探测不触碰并发语义。
 3. Provider 接口方法层面可扩展（3 个方法），但数据契约 `VoicePreset` 与 `ProviderConfig.apiProfile` 把 GPT-SoVITS 的参数模型写进了通用类型，第二家 Provider 只能空置或复用这些字段。
 4. 三项极客功能：多角色切换「没有」、自动权重切换「半成品（占位即拒绝）」、参考音频上传「没有（只有表结构）」；后两项都被上游接口卡住，不是纯前端工作量。
 5. 512 MiB 缓存上限是「软执行」：只在合成成功后触发、15 秒节流、失败只记日志，且剩余候选全是保护键时直接放弃本轮淘汰，长文播放期间可以持续超限。
 
-## 1 Chrome 150 → 116 降级
+## 1 Chrome 150 → 119 降级
 
 ### 1.1 项目实际用到的 API 与最低版本
 
@@ -33,7 +33,7 @@
 | `crypto.randomUUID`                                              | 92                | `src/core/queue/session-registry.ts:9`、`src/utils/id.ts:2`                                 |
 | CSS Custom Highlight API（页面上下文）                           | 105               | `src/entrypoints/content/highlighter.ts:181`                                                |
 
-表中 `88` 是 MV3 的基线；`storage`、`tabs`、`permissions`、`commands`、`runtime` 等 API 实际早于 88，这里按项目可安装的最低版本记。其余代码只用 ES2022 标准库（`tsconfig.json:3` 的 `target: "ES2022"`），没有 `Promise.withResolvers`、`Object.groupBy`、`toSorted` 之类更高版本依赖（全仓 grep 无命中）。因此 116 是当前代码的真实下限，瓶颈只有 `hasDocument`。
+表中 `88` 是 MV3 的基线；`storage`、`tabs`、`permissions`、`commands`、`runtime` 等 API 实际早于 88，这里按项目可安装的最低版本记。其余代码只用 ES2022 标准库（`tsconfig.json:3` 的 `target: "ES2022"`），没有 `Promise.withResolvers`、`Object.groupBy`、`toSorted` 之类更高版本依赖（全仓 grep 无命中）。因此 0.1.1 现有代码的真实下限是 116，瓶颈只有 `hasDocument`；**v0.2 的 119 下限来自新增的 PDF.js，不是现有代码**，见 §1.4。
 
 版本依据：`wxt.config.ts:22-24` 的注释与 `scripts/verify-package.mjs:22` 的注释都写明「`hasDocument` 自 Chrome 150 提供（offscreen 109+，`runtime.getContexts()` 116+）」；Chrome 官方 API 页对 `hasDocument` 标注 Chrome 150+，对 `runtime.getContexts` 标注「added in Chrome 116」。
 
@@ -81,9 +81,20 @@ async function createOffscreenDocument(signal?: AbortSignal): Promise<void> {
 
 把 `:9`、`:10`、`:23` 的 `raceWithAbort(chrome.offscreen.hasDocument(), signal)` 换成 `raceWithAbort(offscreenExists(), signal)`，`:12` 的 `createDocument` 换成 `createOffscreenDocument(signal)` 即可。`contextTypes` 若因 `@types/chrome` 版本较旧报类型错，给数组加 `as chrome.runtime.ContextType[]`。
 
-官方对 116 以下还给了 `clients.matchAll()` 回退，但既然下限就是 116，不需要引入这条分支。
+官方对 116 以下还给了 `clients.matchAll()` 回退，但下限已是 119，不需要引入这条分支。
 
-### 1.4 `created` 标志为什么不够用
+### 1.4 决策结果：放弃 Chrome 116，目标 119，由 PDF.js 6.5.438 决定
+
+上面 §1.1–§1.3 是 R1 的历史勘察，结论仍然成立：**现有 0.1.1 代码在 116 上可跑**，`getContexts()` 自 116 提供。但产品决策已改变最终目标：
+
+- **Chromium 116 不再作为兼容目标，也不进入任何验收矩阵。** 不为它保留 `clients.matchAll()` 回退，不安排 116 真机回归。
+- **v0.2 最低版本定为 Chrome 119。** 决定因素不是扩展自身代码，而是 2026-12 起锁定的 PDF.js `6.5.438`：该版本 `build/pdf.mjs` 与 `build/pdf.worker.min.mjs` 直接调用 `Promise.withResolvers`（Chrome 119 起提供），`legacy/` 构建同样没有 polyfill。在 Chrome 116–118 上加载即 `TypeError`，PDF 导入功能不可用。
+- **精确锁版 `6.5.438`，不使用 `^` 或 latest。** 后续升级需重跑 §1.4 的基线核对与体积 gate。
+- **尚未实现。** 本轮只改文档：`wxt.config.ts:25` 的 `minimum_chrome_version` 仍是 `"150"`，`scripts/verify-package.mjs:26` 的 `REQUIRED_MIN_CHROME_VERSION` 仍是 `"150"`，`.github/workflows/ci.yml:67` 仍断言 150，`src/services/offscreen-service.ts:9,10,23` 仍调用 `hasDocument()`。0.1.1 的运行时最低版本在代码落地前一直是 150。
+
+因此 v0.2 的版本链条是：**运行时探测改造（150→116 能力）→ PDF.js 6.5.438（把下限抬到 119）→ manifest / 打包校验 / CI / 商店文案四处统一为 119**。
+
+### 1.5 `created` 标志为什么不够用
 
 不要用「模块级 `created = true`」代替探测，两条失效路径：
 
@@ -94,9 +105,9 @@ async function createOffscreenDocument(signal?: AbortSignal): Promise<void> {
 
 另一个现有缺口：`restoreFromStorage()` 在 SW 冷启动后直接 `run()`（`src/core/playback/playback-controller.ts:111-123`），而 `run()` 只在 `startExclusive()` 里调用过 `ensureOffscreen()`（`:206`）。如果 Offscreen 在 SW 停机期间因 30 秒无音频被关闭，恢复后的首句会直接发 `offscreen/play`（`:308`）而无人接收。建议在 `run()` 的 `requestOffscreenPlay` 前补一次 `ensureOffscreen(signal)`，或在发送失败时复探并重试一次。
 
-补充：`hasDocument` 抛错（例如旧版 Chrome 上 API 不存在）时，`ensureOffscreen()` 会把异常直接抛给播放链路；`getContexts` 在 116 以下同样不存在，因此 `minimum_chrome_version` 必须同步降到 116，不能只改代码不改 manifest。
+补充：`hasDocument` 抛错（例如旧版 Chrome 上 API 不存在）时，`ensureOffscreen()` 会把异常直接抛给播放链路；`getContexts` 在 116 以下同样不存在，因此 `minimum_chrome_version` 必须与代码同步下调——v0.2 的目标值是 119，且必须四处（`wxt.config.ts`、`scripts/verify-package.mjs`、CI 断言、`tests/real-tts/release-zip.spec.ts`）一起改，不能只改代码不改 manifest。
 
-### 1.5 改动是否只在一个文件
+### 1.6 改动是否只在一个文件
 
 运行时只改一个文件：`hasDocument` 在运行时代码中只出现在 `src/services/offscreen-service.ts:9,10,23`（grep 结果）。但单测 `tests/unit/services/offscreen-service.test.ts:8,15` mock 了 `hasDocument`，替换后必须改成 mock `chrome.runtime.getContexts`，否则测试会走真实 API 或直接失败。
 
@@ -292,12 +303,12 @@ export interface TTSProvider {
 | 文件                                                                                                                                                      | 改什么                                                                                    | 风险                                                       |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `src/services/offscreen-service.ts`                                                                                                                       | 三处 `hasDocument()` 换成 `getContexts()` 探测；`createDocument` 失败后复探再决定是否吞错 | 低。并发语义不变；需保证探测与创建之间仍由 `creating` 串行 |
-| `wxt.config.ts:25`                                                                                                                                        | `minimum_chrome_version` 150 → 116                                                        | 低。Chrome <116 会被安装阶段拒绝，符合预期                 |
-| `scripts/verify-package.mjs:26`                                                                                                                           | `REQUIRED_MIN_CHROME_VERSION` 150 → 116                                                   | 低。注释已要求与 manifest、调用点三处一致                  |
-| `.github/workflows/ci.yml:66-67`                                                                                                                          | 生产 manifest 断言 150 → 116                                                              | 低。漏改会让 CI 直接失败                                   |
-| `tests/real-tts/release-zip.spec.ts:66`                                                                                                                   | 断言从 `"150"` 改为 `"116"`                                                               | 低。漏改会直接测试失败                                     |
+| `wxt.config.ts:25`                                                                                                                                        | `minimum_chrome_version` 150 → 119（v0.2 目标）                                           | 低。Chrome <119 会被安装阶段拒绝，符合预期                 |
+| `scripts/verify-package.mjs:26`                                                                                                                           | `REQUIRED_MIN_CHROME_VERSION` 150 → 119                                                   | 低。注释已要求与 manifest、调用点三处一致                  |
+| `.github/workflows/ci.yml:66-67`                                                                                                                          | 生产 manifest 断言 150 → 119                                                              | 低。漏改会让 CI 直接失败                                   |
+| `tests/real-tts/release-zip.spec.ts:66`                                                                                                                   | 断言从 `"150"` 改为 `"119"`                                                               | 低。漏改会直接测试失败                                     |
 | `tests/unit/services/offscreen-service.test.ts:8-15`                                                                                                      | mock `hasDocument` 改为 mock `chrome.runtime.getContexts`                                 | 中。不改则单测失败或走真实 API                             |
-| `README.md:11,90`、`docs/release-notes.md:15`、`docs/development.md:367`、`docs/testing-and-release.md:117`、`docs/overview.md:12,97,153,231-233,298,334` | 版本说明从 150 改为 116                                                                   | 低。纯文案，需与代码同步提交                               |
+| `README.md:11,90`、`docs/release-notes.md:15`、`docs/development.md:367`、`docs/testing-and-release.md:117`、`docs/overview.md:12,97,153,231-233,298,334` | 版本说明从 150 改为 119                                                                   | 低。纯文案，需与代码同步提交                               |
 | `src/providers/gpt-sovits/response-parser.ts:29-35`                                                                                                       | 若第二 Provider 返回 mp3，需放开非 WAV 拒绝或加转码                                       | 中。会改变首版「只承诺 WAV」的边界，需真实 Chrome 实测     |
 | `src/types/provider.ts`                                                                                                                                   | 加 `ProviderCapabilities` 与 `readonly capabilities`                                      | 中。类型扩散到 registry、UI、settings-service，需一次改完  |
 | `src/providers/registry.ts:4`                                                                                                                             | 新 Provider 注册项                                                                        | 低。`Record<ProviderType,…>` 会强制补全                    |

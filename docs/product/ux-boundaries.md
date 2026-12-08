@@ -6,18 +6,18 @@
 >
 > 所有新增耗时区间均为估算，不是当前性能基线或 SLA。
 
-## A. Chrome 116+ 降级与播放恢复
+## A. Chrome 119+ 降级与播放恢复
 
 ### A1. 技术边界转成可见行为
 
-技术事实是：当前运行时代码三处调用 `chrome.offscreen.hasDocument()`，R1 记录其最低版本为 Chrome 150；`chrome.runtime.getContexts()` 可从 116 起用于精确查询 Offscreen Document。替换探测后，Chrome 116 是目标下限（R1 `docs/product/tech-boundaries.md:16-38,40-48`）。
+技术事实是：当前运行时代码三处调用 `chrome.offscreen.hasDocument()`，R1 记录其最低版本为 Chrome 150；`chrome.runtime.getContexts()` 可从 116 起用于精确查询 Offscreen Document。v0.2 的目标下限是 **Chrome 119**：`getContexts` 本身 116 就有，但 PDF.js `6.5.438` 依赖 `Promise.withResolvers`（Chrome 119+），运行时最低版本由它决定。**Chrome 116 已明确放弃**，不作为兼容或验收目标（R1 `docs/product/tech-boundaries.md:16-38,40-48`）。
 
 | Chrome 版本 | 实际行为                                                                     | 用户看到                                                                                   | 用户不看到                                                                        |
 | ----------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| 116         | 以 `runtime.getContexts()` 查询当前扩展的 `OFFSCREEN_DOCUMENT`；需要时创建。 | Popup 与 Workbench 正常显示朗读入口；首次创建或冷启动恢复时可能短暂显示“正在连接播放器…”。 | 不显示“此版本不支持”或“升级至 150”；不要求用户重装，仅因 Offscreen 探测发生改变。 |
-| 120         | 与 116 使用同一探测路径与功能边界。                                          | 与 116 相同的播放、暂停、缓存和恢复状态。                                                  | 不制造 116 与 120 之间不存在的功能差异，也不展示 API 名称。                       |
-| 150         | 仍使用同一 `getContexts()` 代码路径，避免分版本分叉。                        | 与 116、120 一致；成功恢复后显示当前真实播放状态。                                         | 不显示“150 专属”标识，不调用旧 `hasDocument()` 作为特殊优化。                     |
-| 低于 116    | 扩展安装门槛拒绝安装；既有开发者临时加载情形由运行时错误提示兜底。           | Popup 内联升级提示；商店描述写明最低版本。                                                 | 不给可点击但无效的朗读按钮，不显示无限重试状态。                                  |
+| 119         | 以 `runtime.getContexts()` 查询当前扩展的 `OFFSCREEN_DOCUMENT`；需要时创建。 | Popup 与 Workbench 正常显示朗读入口；首次创建或冷启动恢复时可能短暂显示“正在连接播放器…”。 | 不显示“此版本不支持”或“升级至 150”；不要求用户重装，仅因 Offscreen 探测发生改变。 |
+| 120         | 与 119 使用同一探测路径与功能边界。                                          | 与 119 相同的播放、暂停、缓存和恢复状态。                                                  | 不制造 119 与 120 之间不存在的功能差异，也不展示 API 名称。                       |
+| 150         | 仍使用同一 `getContexts()` 代码路径，避免分版本分叉。                        | 与 119、120 一致；成功恢复后显示当前真实播放状态。                                         | 不显示“150 专属”标识，不调用旧 `hasDocument()` 作为特殊优化。                     |
+| 低于 119    | 扩展安装门槛拒绝安装；既有开发者临时加载情形由运行时错误提示兜底。           | Popup 内联升级提示；商店描述写明最低版本。                                                 | 不给可点击但无效的朗读按钮，不显示无限重试状态。                                  |
 
 [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`src/entrypoints/popup/`、`docs/testing-and-release.md`]
 
@@ -50,11 +50,11 @@
 
 ### A3. 版本门槛提示文案
 
-- **Popup 内联提示：** `此扩展需要 Chrome 116 或更高版本。请升级 Chrome 后重新打开扩展。`
-- **Chrome Web Store 描述：** `最低要求：Chrome 116（含）或更高版本。`
-- **异常兜底（读取不到版本时）：** `无法确认当前 Chrome 版本。请使用 Chrome 116 或更高版本后重试。`
+- **Popup 内联提示：** `此扩展需要 Chrome 119 或更高版本。请升级 Chrome 后重新打开扩展。`
+- **Chrome Web Store 描述：** `最低要求：Chrome 119（含）或更高版本。`
+- **异常兜底（读取不到版本时）：** `无法确认当前 Chrome 版本。请使用 Chrome 119 或更高版本后重试。`
 
-商店版本门槛与 manifest 的 `minimum_chrome_version` 必须一致；扩展已安装但能力初始化失败时，不能把“低于 116”作为未经探测的归因。
+商店版本门槛与 manifest 的 `minimum_chrome_version` 必须一致；扩展已安装但能力初始化失败时，不能把“低于 119”作为未经探测的归因。
 
 [落点: `wxt.config.ts`、`src/entrypoints/popup/`、`README.md`、`docs/testing-and-release.md`、`scripts/verify-package.mjs`]
 
@@ -72,25 +72,26 @@
 
 [落点: `src/services/synthesis-service.ts`、`src/core/cache/eviction-policy.ts`、`src/core/cache/audio-cache.ts`、`src/components/provider/OptionsPanel.tsx`、`src/entrypoints/workbench/`]
 
-### B2. 按文档/音色查看占用
+### B2. 按文档查看占用
 
-用 `audioCacheMeta` 统计字节数，不把所有音频 Blob 读进内存；将缓存键关联到文章与声音预设后提供聚合表。R1 说明现有统计只读轻量表（`docs/product/tech-boundaries.md:256-262`）。
+用 `audioCacheMeta` 统计字节数，不把所有音频 Blob 读进内存。R1 说明现有统计只读轻量表（`docs/product/tech-boundaries.md:256-262`）。
 
-**数据缺口（必须先做）：** 当前 `audioCacheMeta` 只有 `cacheKey`、`byteSize`、`lastUsedAt`（`src/storage/db.ts:34-38`、`:102`），既没有文章 id，也没有音色 id，无法可靠分组。本项进入开发前先升 schema v4：给 `audioCacheMeta` 增加 `voicePresetId` 与 `voicePresetRevision`；新增 `articleCacheRefs` 多对多关联表，主键 `[articleId+cacheKey]`，在合成写入和文章缓存命中时维护引用。`src/storage/migrations/index.ts` 登记迁移；旧缓存不猜测文档归属，显示“未关联文档/未知音色”。同一音频被多篇文章引用时，每篇文档显示关联占用，汇总总占用按 `cacheKey` 去重。
+**缓存模型（已选定）：** 不新增 `articleCacheRefs` 表。文档维度用现有 `synthesisJobs`（含 `articleId`、`segmentId`、`cacheKey`）按 `cacheKey` 关联 `audioCacheMeta` 聚合，汇总时按 `cacheKey` 去重；`audioCacheMeta` 保持 `cacheKey`、`byteSize`、`lastUsedAt` 三字段，不升 schema v4。旧缓存若找不到对应 job，显示“未关联文档”，不猜测归属。
+
+**音色维度：决策待定。** `audioCacheMeta` 与 `synthesisJobs` 都没有 preset id，无法可靠分组；在 schema 补上关联前，v0.3 缓存面板不承诺音色分组，也不显示音色字段。
 
 **列表字段：**
 
 | 字段     | 展示定义                                                   | 空值/边界                                                    |
 | -------- | ---------------------------------------------------------- | ------------------------------------------------------------ |
 | 文档     | 文章标题；副标题显示来源 URL 或“本地文件”及章节/来源标识。 | 已删除文章对应记录显示“已删除的文档”，允许单独清除孤儿缓存。 |
-| 音色     | 音色名称；辅助显示 Provider 名称。                         | 无法解析预设时显示“已移除的音色”。                           |
-| 占用     | 此文档与音色组合的 `byteSize` 合计，显示 MiB 与比例条。    | 无记录显示 `0 MiB`；不把 512 MiB 当浏览器硬配额。            |
-| 最后使用 | 该组合最近一次 `lastUsedAt`，按本地时区展示。              | 缺字段显示“未知”，不伪造时间。                               |
-| 操作     | “清除此文档缓存”；单组合也支持“清除此音色缓存”。           | 当前播放保护键被跳过时说明剩余项目未删除。                   |
+| 占用     | 此文档关联的 `byteSize` 合计，显示 MiB 与比例条。          | 无记录显示 `0 MiB`；不把 512 MiB 当浏览器硬配额。            |
+| 最后使用 | 该文档最近一次 `lastUsedAt`，按本地时区展示。              | 缺字段显示“未知”，不伪造时间。                               |
+| 操作     | “清除此文档缓存”。                                         | 当前播放保护键被跳过时说明剩余项目未删除。                   |
 
-[落点: `src/storage/db.ts`、`src/storage/migrations/index.ts`、`src/core/cache/audio-cache.ts`、`src/storage/repositories/cache-repository.ts`、`src/storage/repositories/article-repository.ts`、`src/storage/repositories/preset-repository.ts`、`src/entrypoints/workbench/`]
+[落点: `src/storage/db.ts`、`src/storage/repositories/cache-repository.ts`、`src/storage/repositories/article-repository.ts`、`src/core/cache/audio-cache.ts`、`src/entrypoints/workbench/`]
 
-初版聚合按文章与预设分组；不承诺精确站点配额，也不从标题推断隐私敏感分类。文档列表筛选只在本地运行，删除操作通过缓存仓储执行并在事务完成后刷新统计。
+初版聚合只按文章分组；不承诺精确站点配额，也不从标题推断隐私敏感分类。文档列表筛选只在本地运行，删除操作通过缓存仓储执行并在事务完成后刷新统计。
 
 ### B3. 缓存设置页信息架构
 
@@ -100,7 +101,7 @@
 | 缓存上限   | 选择器，默认 `512 MiB`；候选 `256 / 512 / 1024 MiB`。 | `缓存空间上限`；变更仅更新本地淘汰目标，不立即删除当前播放音频。                            |
 | 提前清理   | 开关，默认开启；水位默认 `85%`。                      | `达到上限前清理较久未使用的音频`；说明“正在播放的音频会暂时保留”。                          |
 | 自动清理   | 开关，默认开启，与现有自动 LRU 保持默认行为。         | `自动清理旧音频`；关闭后保留用户手动清理入口，并提示缓存可能超过软上限。                    |
-| 按文档查看 | 表格，默认按占用从高到低；字段见 B2。                 | `文档与音色占用`；清除前确认文档标题、组合占用和可能被保护的项目数。                        |
+| 按文档查看 | 表格，默认按占用从高到低；字段见 B2。                 | `文档占用`；清除前确认文档标题、占用与可能被保护的项目数。                                  |
 | 清理动作   | `清理旧音频`、`清除此文档缓存`、`清空未播放缓存`。    | 操作后明确显示删除数量与释放字节；全清不静默删除正在播放的键。                              |
 | 结果与错误 | 状态条，默认不显示。                                  | 成功：`已清理 {count} 个音频，释放 {size}`；失败：`清理未完成，缓存仍占用 {size}。请重试。` |
 
@@ -187,10 +188,10 @@
 
 ## 交互验收清单
 
-- Chrome 116、120、150 用户界面行为一致；冷启动恢复不得出现假 `playing`。
-- 116 以下提示文案同时出现在 Popup 内联状态与商店描述；manifest 门槛为唯一安装判断依据。
+- Chrome 119、120、150 用户界面行为一致；冷启动恢复不得出现假 `playing`。
+- 119 以下提示文案同时出现在 Popup 内联状态与商店描述；manifest 门槛为唯一安装判断依据。
 - 缓存清理：命中 85% 水位、后台 15 秒节流、全键受保护、IndexedDB 失败四种情形分别有真实可见反馈。
-- 用量列表的四个必需字段为文档、音色、占用、最后使用；列表按元数据计算，不读取 Blob 集合。
+- 用量列表的三个必需字段为文档、占用、最后使用；列表按元数据计算，不读取 Blob 集合。
 - 首句链路每个阶段都有稳定状态文案；估算不足时退化为“不确定还需多久”，不使用无限旋转 loading 或假百分比。
 - 真实音频开始前，状态仍为连接/加载；匹配的 Offscreen 播放确认后才宣布“正在播放”。
 

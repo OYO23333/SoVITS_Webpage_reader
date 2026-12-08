@@ -19,7 +19,7 @@
 | 8 | README 版本/测试数漂移 | `README.md:16,22` 写 `0.1.0`；`README.md:89` 写“28 文件 142 项”；实际 `package.json:3` 为 0.1.1，R1 基线 29/156 | 改下载文件名与校验文件名；更新测试计数。[动作: `README.md:16,22,89`] | P1 | README 中版本与 Release 资产名一致；测试数与 `docs/product/test-baseline.md:9-10` 一致。 |
 | 9 | 440×280 宣传图 | 未制作 | 按第 6 节构图制作。[动作: 设计源文件 + PNG 导出] | P1 | 440×280 PNG，主体在安全区内，无小字依赖；与 128 图标视觉一致。 |
 | 10 | 商店详细描述 | 无 `CHROMEWEBSTORE.md` | 按第 6 节结构写 3 段：功能 / 前置条件 / 隐私。[动作: 新建 `docs/store/description.md` 或直接填后台] | P2 | 短描述 ≤132 字符；长描述不承诺未实现功能，明确需本机 Fabric 与 Chrome 150。 |
-| 11 | v0.2 最低 Chrome 版本同步（降级到 116 时） | 当前 0.1.1 商店文案与 manifest 均要求 150+（`wxt.config.ts:25`）；尚未发布 116 版本 | Chrome 116 降级发布后，同步修改商店描述中的最低版本要求，以及 `wxt.config.ts:22-25` 的注释与 `minimum_chrome_version`，并重跑 `pnpm compile && pnpm build`。[动作: 版本发布清单加此同步项] | P1（v0.2 门禁） | 商店描述、`wxt.config.ts:25`、构建产物 manifest、README 四处最低版本一致；CI 的 `ci.yml:67` 版本断言改为 116 后通过；未改代码前不得单独改商店文案。 |
+| 11 | v0.2 最低 Chrome 版本同步（降至 119） | 当前 0.1.1 商店文案与 manifest 均要求 150+（`wxt.config.ts:25`）；代码尚未改，v0.2 目标下限为 Chrome 119 | v0.2 发布前同步改商店描述最低版本、`wxt.config.ts:22-25` 注释与 `minimum_chrome_version`，重跑 `pnpm compile && pnpm build`；CI `ci.yml:67` 断言同步改 119。[动作: 版本发布清单加此同步项] | P1（v0.2 门禁） | 商店描述、`wxt.config.ts:25`、构建产物 manifest、README 四处最低版本一致为 119；CI 断言 119 通过；未改代码前不得单独改商店文案，manifest 仍是 150。 |
 
 **门禁结论：**P0 共 5 项（1/3/4/5/6），全部完成前不提交审核；P1 共 4 项（0.1.1）+ 1 项（v0.2 版本同步，第 11 项），公开前完成；P2 可与首发灰度并行。[落点: 本文 checklist]
 
@@ -164,7 +164,7 @@
 **长描述结构（3 段）：**
 
 1. **功能**：一键提取正文；中英文分句；逐句播放/暂停/上下句；关闭 Popup 后后台播放；本地音频缓存与进度恢复；Workbench 编辑与点读。
-2. **前置条件**：Chrome/Edge 150+；本机运行 GPT-SoVITS Fabric（默认 `http://127.0.0.1:9881/v1`）；扩展不内置声音模型。
+2. **前置条件**：Chrome/Edge 150+（v0.2 起改为 119+，以发布时 manifest 为准）；本机运行 GPT-SoVITS Fabric（默认 `http://127.0.0.1:9881/v1`）；扩展不内置声音模型。
 3. **隐私**：无账号、无遥测；正文只发往你配置的 TTS 地址；本地缓存可清除；MIT 开源。
 
 > 不写“支持 PDF/EPUB”“支持所有 TTS”——当前未实现/未验证。[落点: 商店后台描述；`README.md:26-35,76-83`]
