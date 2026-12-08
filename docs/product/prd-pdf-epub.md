@@ -20,7 +20,7 @@
 
 | ID | 用户故事 | 可测验收标准 |
 |---|---|---|
-| US-01 | 作为**极客玩家**，我想拖入一份本地文本型 PDF，以便不离开浏览器就试听论文。 | 将 3 页含文本 PDF 拖入 Workbench；标题显示文件名；提取到的非空句子数大于 0；选择首句后 mock TTS 收到一次合成请求。[落点: Workbench PDF dropzone；`tests/unit/workbench/document-import.test.tsx`] |
+| US-01 | 作为**极客玩家**，我想拖入一份本地文本型 PDF，以便不离开浏览器就试听论文。 | 将 3 页含文本 PDF 拖入 Workbench；标题显示文件名；提取到的非空句子数大于 0；选择首句后 mock TTS 收到一次合成请求。[落点: Workbench PDF dropzone；待新增：`tests/unit/workbench/document-import.test.tsx`（该目录随 spec 一并新建，当前不存在）] |
 | US-02 | 作为**论文重度读者**，我想知道当前朗读句来自哪一页，以便回看原文。 | 每个 PDF segment 保存 `pageIndex`；播放第 2 页首句时 UI 显示“第 2 页”；定位信息不改变句子的 cacheKey。[落点: `ArticleSegment.sourceLocator`；新增 PDF locator] |
 | US-03 | 作为**极客玩家**，我想导入 EPUB 并按 spine 顺序朗读，以便不中断地听完整本书。 | 对包含 3 个 spine item 的 fixture，segment 顺序严格等于 spine 顺序；章节末句结束后进入下一章首句。[落点: 新增 EPUB adapter 与 chapter scheduler] |
 | US-04 | 作为**论文重度读者**，我想关闭 Workbench 后恢复上次句子，以便从上次位置继续。 | 播放后关闭再打开同一 Article，恢复到最后持久化 ordinal / locator；允许的恢复误差不超过当前句，不回到更早章节。[落点: 现有 `src/core/playback/` 恢复链 + 文档 locator 持久化] |
@@ -206,7 +206,7 @@ R1 基线为 **29 文件 / 156 用例**，`pnpm compile`、`pnpm lint`、`pnpm f
 | `tests/unit/playback/chapter-transition.test.ts` | 章节连续播放/恢复 | 一章结束后进入下一章首句；会话不被旧请求覆盖。 |
 | `tests/unit/cache/page-independence.test.ts` | cacheKey 不含 locator | 跨页/跨书相同句和 preset 得到相同键。 |
 | `tests/unit/playback/highlight-pdf.test.ts` | 非 DOM 页面 locator | PDF locator 可导航；无 DOM highlight 不阻断播放。 |
-| `tests/unit/workbench/document-import.test.tsx` | 文件入口与错误提示 | `.pdf` / `.epub` 路由到 adapter；错误映射可见。 |
+| 待新增：`tests/unit/workbench/document-import.test.tsx` | 文件入口与错误提示 | `.pdf` / `.epub` 路由到 adapter；错误映射可见。 |
 | `tests/unit/playback/document-state.test.ts` | 状态机与非法转移 | 合法转移可达；非法转移不写入状态。 |
 | `tests/unit/storage/document-migration.test.ts` | 旧记录兼容 | 旧 Article 可 normalize；无必填新字段崩溃。 |
 
