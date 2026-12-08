@@ -22,13 +22,13 @@
 
 ### v0.2.0 — 论文输入与可靠恢复
 
-| 必须交付                                                                                                            | 工程落点                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PDF 文件导入、文本抽取、页码/段落定位；抽取结果进入现有文章与分句链，不另建播放链。                                 | [落点: `src/core/extraction/pdf-reader.ts`、`src/services/article-service.ts`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]                                             |
-| EPUB 打开、章节导航、章节文本抽取；保留章节顺序与来源定位。                                                         | [落点: `src/core/extraction/epub-reader.ts`、`src/entrypoints/workbench/`、`src/types/article.ts`、`src/messaging/validate.ts`]                                                                               |
-| Chrome 最低版本从 150 降至 116，使用 `runtime.getContexts()` 探测 Offscreen；打包断言与单测同步。                   | [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/unit/services/offscreen-service.test.ts`、`tests/real-tts/release-zip.spec.ts`] |
-| 冷启动续播的 `run()` 在 `offscreen/play` 前静默确保 Offscreen；创建失败时不发布 `playing`，展示“点击继续”重试入口。 | [落点: `src/core/playback/playback-controller.ts`、`src/components/player/PlaybackStatus.tsx`、`src/components/floating/FloatingReadingPanel.tsx`]                                                            |
-| 版本号事实源改为 `package.json`，发布包与 CI 对 manifest、zip、版本门槛作一致性断言；同步过时文案。                 | [落点: `package.json`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/real-tts/release-zip.spec.ts`、`README.md`、`docs/`]                                                 |
+| 必须交付                                                                                                            | 工程落点                                                                                                                                                                                                      | 对应文档/章节                     |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| PDF 文件导入、文本抽取、页码/段落定位；抽取结果进入现有文章与分句链，不另建播放链。                                 | [落点: `src/core/extraction/pdf/`、`src/services/article-service.ts`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]                                                      | `prd-pdf-epub.md` §3.1、§4 P1、§8 |
+| EPUB 打开、章节导航、章节文本抽取；保留章节顺序与来源定位。                                                         | [落点: `src/core/extraction/epub/`、`src/entrypoints/workbench/`、`src/types/article.ts`、`src/messaging/validate.ts`]                                                                                        | `prd-pdf-epub.md` §3.1、§4 P3、§8 |
+| Chrome 最低版本从 150 降至 116，使用 `runtime.getContexts()` 探测 Offscreen；打包断言与单测同步。                   | [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/unit/services/offscreen-service.test.ts`、`tests/real-tts/release-zip.spec.ts`] | `ux-boundaries.md` A1、A3         |
+| 冷启动续播的 `run()` 在 `offscreen/play` 前静默确保 Offscreen；创建失败时不发布 `playing`，展示“点击继续”重试入口。 | [落点: `src/core/playback/playback-controller.ts`、`src/components/player/PlaybackStatus.tsx`、`src/components/floating/FloatingReadingPanel.tsx`]                                                            | `ux-boundaries.md` A2             |
+| 版本号事实源改为 `package.json`，发布包与 CI 对 manifest、zip、版本门槛作一致性断言；同步过时文案。                 | [落点: `package.json`、`wxt.config.ts`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`tests/real-tts/release-zip.spec.ts`、`README.md`、`docs/`]                                                 | 待补（v0.2 设计轮）               |
 
 **明确不做：** 不做云端文件上传、账号同步、PDF 注释编辑、复杂版面 OCR、DRM 解密或收费。PDF/EPUB 的解析依赖须单独评估包体积、许可证与扩展包验收；不因首版输入扩展而改动播放协议。
 
@@ -42,12 +42,12 @@
 
 ### v0.3.0 — 声音选择与缓存可控
 
-| 必须交付                                                                                                                                                               | 工程落点                                                                                                                                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 支持文章级多角色分配；切换边界可预览，历史分句不因改角色而错用旧音频。                                                                                                 | [落点: `src/types/article.ts`、`src/core/playback/playback-controller.ts`、`src/core/cache/cache-key.ts`、`src/messaging/protocol.ts`、`src/entrypoints/workbench/`]                            |
-| 缓存面板展示文档、音色、占用、最后使用；支持按文档清理与全量清理（schema v4 以 `articleCacheRefs` 表建立文章—缓存多对多关联，`audioCacheMeta` 保存音色 id/revision）。 | [落点: `src/storage/db.ts`、`src/storage/migrations/index.ts`、`src/core/cache/audio-cache.ts`、`src/core/cache/eviction-policy.ts`、`src/storage/repositories/`、`src/entrypoints/workbench/`] |
-| 采用预淘汰水位（初始 85%）并暴露清理失败状态；清理仍保护正在播放的键，操作可重试。                                                                                     | [落点: `src/services/synthesis-service.ts`、`src/core/cache/eviction-policy.ts`、`src/messaging/protocol.ts`]                                                                                   |
-| 首句与后续句的调度优先级分离；优先合成当前播放位置的短句，不改变实际朗读顺序。                                                                                         | [落点: `src/core/queue/synthesis-scheduler.ts`、`src/core/playback/playback-controller.ts`、`src/core/segmentation/segment-text.ts`]                                                            |
+| 必须交付                                                                                                                                                               | 工程落点                                                                                                                                                                                        | 对应文档/章节             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 支持文章级多角色分配；切换边界可预览，历史分句不因改角色而错用旧音频。                                                                                                 | [落点: `src/types/article.ts`、`src/core/playback/playback-controller.ts`、`src/core/cache/cache-key.ts`、`src/messaging/protocol.ts`、`src/entrypoints/workbench/`]                            | 待补（v0.3 设计轮）       |
+| 缓存面板展示文档、音色、占用、最后使用；支持按文档清理与全量清理（schema v4 以 `articleCacheRefs` 表建立文章—缓存多对多关联，`audioCacheMeta` 保存音色 id/revision）。 | [落点: `src/storage/db.ts`、`src/storage/migrations/index.ts`、`src/core/cache/audio-cache.ts`、`src/core/cache/eviction-policy.ts`、`src/storage/repositories/`、`src/entrypoints/workbench/`] | `ux-boundaries.md` B2、B3 |
+| 采用预淘汰水位（初始 85%）并暴露清理失败状态；清理仍保护正在播放的键，操作可重试。                                                                                     | [落点: `src/services/synthesis-service.ts`、`src/core/cache/eviction-policy.ts`、`src/messaging/protocol.ts`]                                                                                   | `ux-boundaries.md` B1、B3 |
+| 首句与后续句的调度优先级分离；优先合成当前播放位置的短句，不改变实际朗读顺序。                                                                                         | [落点: `src/core/queue/synthesis-scheduler.ts`、`src/core/playback/playback-controller.ts`、`src/core/segmentation/segment-text.ts`]                                                            | `ux-boundaries.md` C1、C2 |
 
 **明确不做：** 不提供跨段落自动配音时间线、按人物识别角色、远程缓存同步或用户自定义淘汰脚本；缓存水位不承诺突破浏览器 IndexedDB 配额。
 
@@ -60,12 +60,12 @@
 
 ### v0.4.0 — 扩展 Provider 边界与本地极客工作流
 
-| 必须交付                                                                                                                    | 工程落点                                                                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 以 Provider capabilities 表达 voices、reference audio、weights、speed 等支持项，避免界面把所有后端假设为 GPT-SoVITS。       | [落点: `src/types/provider.ts`、`src/providers/registry.ts`、`src/messaging/validate.ts`、`src/components/provider/OptionsPanel.tsx`] |
-| 接入一个可端到端验收的第二 Provider；优先选现有 WAV 输出与 HTTP 适配边界可满足的服务。                                      | [落点: `src/providers/`、`src/types/provider.ts`、`src/providers/registry.ts`、`src/components/provider/OptionsPanel.tsx`]            |
-| 将连接测试、声音目录和错误状态纳入统一 Provider 契约；不支持的能力显式禁用并说明原因。                                      | [落点: `src/providers/registry.ts`、`src/services/voice-test-service.ts`、`src/utils/error-messages.ts`、`src/components/provider/`]  |
-| 在设置模型中保留收费能力的扩展位（feature capability / entitlement adapter 接口），运行时默认关闭且无账号、计费或远端校验。 | [落点: `src/types/provider.ts`、`src/types/settings.ts`、`src/services/settings-service.ts`]                                          |
+| 必须交付                                                                                                                    | 工程落点                                                                                                                              | 对应文档/章节       |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 以 Provider capabilities 表达 voices、reference audio、weights、speed 等支持项，避免界面把所有后端假设为 GPT-SoVITS。       | [落点: `src/types/provider.ts`、`src/providers/registry.ts`、`src/messaging/validate.ts`、`src/components/provider/OptionsPanel.tsx`] | 待补（v0.4 设计轮） |
+| 接入一个可端到端验收的第二 Provider；优先选现有 WAV 输出与 HTTP 适配边界可满足的服务。                                      | [落点: `src/providers/`、`src/types/provider.ts`、`src/providers/registry.ts`、`src/components/provider/OptionsPanel.tsx`]            | 待补（v0.4 设计轮） |
+| 将连接测试、声音目录和错误状态纳入统一 Provider 契约；不支持的能力显式禁用并说明原因。                                      | [落点: `src/providers/registry.ts`、`src/services/voice-test-service.ts`、`src/utils/error-messages.ts`、`src/components/provider/`]  | 待补（v0.4 设计轮） |
+| 在设置模型中保留收费能力的扩展位（feature capability / entitlement adapter 接口），运行时默认关闭且无账号、计费或远端校验。 | [落点: `src/types/provider.ts`、`src/types/settings.ts`、`src/services/settings-service.ts`]                                          | 待补（v0.4 设计轮） |
 
 **明确不做：** 不实现付费墙、订阅、账号系统或遥测；不以空置的 GPT-SoVITS 参数伪装第二 Provider 能力；不上线没有真实服务端支持的权重切换或参考音频上传。协议维持 MIT。
 
@@ -77,12 +77,12 @@
 
 ### v0.5.0 — 可配置提取与可发现性
 
-| 必须交付                                                                                            | 工程落点                                                                                                     |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 提供站点自定义提取规则的最小模型：域名、正文选择器、排除选择器、启用开关；规则在本地保存。          | [落点: `src/core/extraction/`、`src/storage/db.ts`、`src/storage/migrations/`、`src/entrypoints/workbench/`] |
-| 规则执行失败时回退现有 Readability 清洗，不覆盖用户页面、不把任意脚本作为规则执行。                 | [落点: `src/core/extraction/`、`src/entrypoints/reader.ts`、`src/services/tab-reading-service.ts`]           |
-| 整理上架资料：权限说明、截图、商店介绍、隐私说明和发布包复核；商店审核不作为代码可用性的替代。      | [落点: `docs/testing-and-release.md`、`docs/product/`、`scripts/verify-package.mjs`]                         |
-| 建立 i18n 基础目录与首批用户可见字符串抽取，保留中文为默认语言；先覆盖 Popup、Workbench、错误摘要。 | [落点: `src/entrypoints/`、`src/components/`、`src/utils/error-messages.ts`、`public/_locales/`]             |
+| 必须交付                                                                                            | 工程落点                                                                                                     | 对应文档/章节       |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------- |
+| 提供站点自定义提取规则的最小模型：域名、正文选择器、排除选择器、启用开关；规则在本地保存。          | [落点: `src/core/extraction/`、`src/storage/db.ts`、`src/storage/migrations/`、`src/entrypoints/workbench/`] | 待补（v0.5 设计轮） |
+| 规则执行失败时回退现有 Readability 清洗，不覆盖用户页面、不把任意脚本作为规则执行。                 | [落点: `src/core/extraction/`、`src/entrypoints/reader.ts`、`src/services/tab-reading-service.ts`]           | 待补（v0.5 设计轮） |
+| 整理上架资料：权限说明、截图、商店介绍、隐私说明和发布包复核；商店审核不作为代码可用性的替代。      | [落点: `docs/testing-and-release.md`、`docs/product/`、`scripts/verify-package.mjs`]                         | 待补（v0.5 设计轮） |
+| 建立 i18n 基础目录与首批用户可见字符串抽取，保留中文为默认语言；先覆盖 Popup、Workbench、错误摘要。 | [落点: `src/entrypoints/`、`src/components/`、`src/utils/error-messages.ts`、`public/_locales/`]             | 待补（v0.5 设计轮） |
 
 **明确不做：** v0.5.0 之前不为破圈目标牺牲极客用户的本地优先体验；不执行第三方脚本规则、不采集网页正文、不承诺商店审核时长。
 
@@ -94,12 +94,12 @@
 
 ### v1.0.0 — 可维护的本地阅读器
 
-| 必须交付                                                                                      | 工程落点                                                                                                        |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 固化文档导入、网页提取、分句编辑、播放恢复、声音选择和缓存管理的契约；迁移可重复且可回滚。    | [落点: `src/storage/migrations/`、`src/messaging/protocol.ts`、`docs/architecture.md`]                          |
-| 对 Chrome 116+ 做版本矩阵回归，重点覆盖 SW/Offscreen 生命周期、权限请求、缓存损坏与更新迁移。 | [落点: `tests/e2e/`、`tests/unit/`、`docs/manual-acceptance.md`]                                                |
-| 发布流程由版本事实源驱动，生成可复核的 zip 与校验和；文档中不再存在矛盾版本号。               | [落点: `package.json`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`docs/testing-and-release.md`] |
-| 发布 MIT 许可与第三方声明；Freemium 能力边界仍只作为内部扩展点，不开启商业化流程。            | [落点: `LICENSE`、`scripts/verify-package.mjs`、`src/types/provider.ts`]                                        |
+| 必须交付                                                                                      | 工程落点                                                                                                        | 对应文档/章节       |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 固化文档导入、网页提取、分句编辑、播放恢复、声音选择和缓存管理的契约；迁移可重复且可回滚。    | [落点: `src/storage/migrations/`、`src/messaging/protocol.ts`、`docs/architecture.md`]                          | 待补（v1.0 设计轮） |
+| 对 Chrome 116+ 做版本矩阵回归，重点覆盖 SW/Offscreen 生命周期、权限请求、缓存损坏与更新迁移。 | [落点: `tests/e2e/`、`tests/unit/`、`docs/manual-acceptance.md`]                                                | 待补（v1.0 设计轮） |
+| 发布流程由版本事实源驱动，生成可复核的 zip 与校验和；文档中不再存在矛盾版本号。               | [落点: `package.json`、`scripts/verify-package.mjs`、`.github/workflows/ci.yml`、`docs/testing-and-release.md`] | 待补（v1.0 设计轮） |
+| 发布 MIT 许可与第三方声明；Freemium 能力边界仍只作为内部扩展点，不开启商业化流程。            | [落点: `LICENSE`、`scripts/verify-package.mjs`、`src/types/provider.ts`]                                        | 待补（v1.0 设计轮） |
 
 **明确不做：** 不承诺永不变更的 API、云端同步、内置 TTS 模型、强制账号、收费或无遥测以外的商业服务；不把 v1.0 定义成“所有规划能力完成”。
 
@@ -120,8 +120,8 @@
 
 | 功能                                                                                                                                             | Reach | Impact | Confidence | Effort(人日) | RICE 分 | 排序 |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----: | -----: | ---------: | -----------: | ------: | ---: |
-| PDF 阅读 [落点: `src/core/extraction/pdf-reader.ts`、`src/services/article-service.ts`、`src/types/article.ts`、`src/entrypoints/workbench/`]    |     5 |      3 |       0.85 |            5 |    2.55 |    1 |
-| EPUB 阅读 [落点: `src/core/extraction/epub-reader.ts`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]        |     5 |      3 |       0.80 |            5 |    2.40 |    2 |
+| PDF 阅读 [落点: `src/core/extraction/pdf/`、`src/services/article-service.ts`、`src/types/article.ts`、`src/entrypoints/workbench/`]             |     5 |      3 |       0.85 |            5 |    2.55 |    1 |
+| EPUB 阅读 [落点: `src/core/extraction/epub/`、`src/types/article.ts`、`src/messaging/validate.ts`、`src/entrypoints/workbench/`]                 |     5 |      3 |       0.80 |            5 |    2.40 |    2 |
 | Chrome 116 降级与 Offscreen 探测 [落点: `src/services/offscreen-service.ts`、`wxt.config.ts`、`scripts/verify-package.mjs`]                      |     5 |      2 |       0.90 |            5 |    1.80 |    3 |
 | 缓存治理与可见清理结果 [落点: `src/core/cache/eviction-policy.ts`、`src/core/cache/audio-cache.ts`、`src/entrypoints/workbench/`]                |     4 |      2 |       0.80 |            4 |    1.60 |    4 |
 | 首句延迟优化 [落点: `src/core/playback/playback-controller.ts`、`src/core/queue/synthesis-scheduler.ts`、`src/services/offscreen-service.ts`]    |     5 |      2 |       0.70 |            5 |    1.40 |    5 |
