@@ -11,7 +11,7 @@ import type { MessageMap } from "./protocol";
  */
 export type SenderKind = "extension-page" | "extension-context" | "content-script";
 
-const SOURCE_TYPES = ["page", "selection", "manual"] as const;
+const SOURCE_TYPES = ["page", "selection", "manual", "pdf"] as const;
 const API_PROFILES = ["gpt-sovits-fabric-v1", "gpt-sovits-api-v2"] as const;
 const REFERENCE_MODES = ["server-path", "asset"] as const;
 const WORKBENCH_TABS = ["reader", "history", "settings"] as const;
@@ -52,6 +52,10 @@ function isOptionalBoolean(value: unknown): value is boolean | undefined {
   return value === undefined || typeof value === "boolean";
 }
 
+function isOptionalRecord(value: unknown): value is Record<string, unknown> | undefined {
+  return value === undefined || isRecord(value);
+}
+
 function isOptionalStringArray(value: unknown): value is string[] | undefined {
   return (
     value === undefined || (Array.isArray(value) && value.every((item) => typeof item === "string"))
@@ -70,7 +74,8 @@ function isArticleInput(value: unknown): value is ArticleInput {
     isString(value.text) &&
     isOptionalString(value.sourceUrl) &&
     isOptionalString(value.author) &&
-    isOptionalString(value.language)
+    isOptionalString(value.language) &&
+    isOptionalRecord(value.extractionMeta)
   );
 }
 
