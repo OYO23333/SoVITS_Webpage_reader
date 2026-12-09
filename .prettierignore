@@ -13,3 +13,6 @@ test-results
 .alma-snapshots
 
 test-results-real-tts
+
+# 第三方静态资源，由 scripts/copy-pdfjs-assets.mjs 复制
+public/pdfjs
