@@ -40,6 +40,11 @@
 pnpm install
 ```
 
+`postinstall` 会把 `pdfjs-dist` 的 worker 与 CMap 复制到 `public/pdfjs/`。如果安装时用了
+`--ignore-scripts`，或复用了没有该目录的 `node_modules`，手动执行
+`node scripts/copy-pdfjs-assets.mjs`（或 `pnpm pdfjs:assets`）。`public/pdfjs/` 是构建产物，
+不进版本库；缺少它时 PDF 文本提取会在运行时拿不到 worker。
+
 开发模式（HMR）：
 
 ```bash
@@ -77,7 +82,8 @@ pnpm release:package  # 打包 + 校验发布物（ZIP + SHA256SUMS）
 
 - Fabric OpenAI 兼容接口已在本机实测（voices 与 speech 返回 WAV；扩展端连接测试与试听通过）；旧 `gpt-sovits-api-v2` 未在真实部署验证。
 - Offscreen 重建、SW 冷启动和清缓存恢复已由 Chromium E2E 覆盖；原生权限弹窗、真实 Fabric 音质与 Windows Chrome 差异仍需人工验收。
-- 自动权重切换、上传参考音频、完整任务历史、站点规则、PDF/EPUB 未实现。
+- 自动权重切换、上传参考音频、完整任务历史、站点规则未实现；PDF 文本提取核心已落地
+  （`src/core/extraction/pdf/`），但 PDF/EPUB 的打开入口与阅读器 UI 尚未接入。
 - 旧 Profile 的参考音频使用服务端路径，不能填写浏览器 `C:\fakepath` 或上传文件路径。
 
 更多说明见 `docs/`。

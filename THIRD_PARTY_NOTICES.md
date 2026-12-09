@@ -11,22 +11,41 @@
 
 发布包（`gpt-sovits-reader-<version>-chrome.zip`）内含以下第三方代码：
 
-| 组件                                                           | 版本  | 许可证     | 版权                                              |
-| -------------------------------------------------------------- | ----- | ---------- | ------------------------------------------------- |
-| [@mozilla/readability](https://github.com/mozilla/readability) | 0.6.0 | Apache-2.0 | Copyright (c) 2010 Arc90 Inc                      |
-| [dexie](https://github.com/dexie/Dexie.js)                     | 4.x   | Apache-2.0 | Copyright (c) 2014-2017 David Fahlander           |
-| [react](https://github.com/facebook/react)                     | 19.x  | MIT        | Copyright (c) Meta Platforms, Inc. and affiliates |
-| [react-dom](https://github.com/facebook/react)                 | 19.x  | MIT        | Copyright (c) Meta Platforms, Inc. and affiliates |
-| [zustand](https://github.com/pmndrs/zustand)                   | 5.x   | MIT        | Copyright (c) 2019 Paul Henschel                  |
+| 组件                                                           | 版本    | 许可证     | 版权                                              |
+| -------------------------------------------------------------- | ------- | ---------- | ------------------------------------------------- |
+| [@mozilla/readability](https://github.com/mozilla/readability) | 0.6.0   | Apache-2.0 | Copyright (c) 2010 Arc90 Inc                      |
+| [dexie](https://github.com/dexie/Dexie.js)                     | 4.x     | Apache-2.0 | Copyright (c) 2014-2017 David Fahlander           |
+| [pdfjs-dist](https://github.com/mozilla/pdf.js)                | 6.5.438 | Apache-2.0 | Copyright 2012 Mozilla Foundation                 |
+| [react](https://github.com/facebook/react)                     | 19.x    | MIT        | Copyright (c) Meta Platforms, Inc. and affiliates |
+| [react-dom](https://github.com/facebook/react)                 | 19.x    | MIT        | Copyright (c) Meta Platforms, Inc. and affiliates |
+| [zustand](https://github.com/pmndrs/zustand)                   | 5.x     | MIT        | Copyright (c) 2019 Paul Henschel                  |
 
 版本以 `pnpm-lock.yaml` 为准；发布前必须与实际构建依赖重新核对。
 
 ### Apache-2.0 组件
 
-`@mozilla/readability` 与 `dexie` 以 Apache License 2.0 授权。许可证全文见
+`@mozilla/readability`、`dexie` 与 `pdfjs-dist` 以 Apache License 2.0 授权。许可证全文见
 [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)。
 
 依 Apache-2.0 第 4 条，随发布包提供以下声明：
+
+```
+PDF.js
+
+Copyright 2012 Mozilla Foundation
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
 
 ```
 Dexie.js
