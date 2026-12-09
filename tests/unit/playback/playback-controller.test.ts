@@ -55,12 +55,12 @@ vi.mock("@/services/synthesis-service", () => ({
   ),
 }));
 vi.mock("@/services/offscreen-service", () => ({
-  ensureOffscreen: () => offscreenReady,
+  ensureOffscreen: vi.fn(() => offscreenReady),
 }));
 vi.mock("@/services/settings-service", () => ({
   getSettings: () => getSettings(),
 }));
-vi.mock("@/messaging/events", () => ({ announcePlayback: () => undefined }));
+vi.mock("@/messaging/events", () => ({ announcePlayback: vi.fn() }));
 vi.mock("@/core/cache/audio-cache", () => ({
   clearAudioCache: () => Promise.resolve(),
   hasCachedAudio: vi.fn(() => Promise.resolve(false)),
@@ -78,7 +78,11 @@ import { hasCachedAudio, wasCacheDeleted } from "@/core/cache/audio-cache";
 import { recordSegmentHistory } from "@/storage/repositories/history-repository";
 import { updatePlaybackState } from "@/storage/repositories/progress-repository";
 import { synthesizeSegment } from "@/services/synthesis-service";
+import { ensureOffscreen } from "@/services/offscreen-service";
 import { scanCachedSegments } from "@/core/playback/cached-segments";
+import { announcePlayback } from "@/messaging/events";
+import { ERROR_MESSAGES } from "@/utils/error-catalog";
+import { AppError } from "@/utils/errors";
 
 function fixture(articleId: string): void {
   articles.set(articleId, {
@@ -138,6 +142,9 @@ describe("PlaybackController 冷启动与并发", () => {
       Promise.resolve({ cacheKey: `${context?.articleId ?? ""}:${text}`, cached: false }),
     );
     vi.mocked(recordSegmentHistory).mockClear();
+    vi.mocked(ensureOffscreen).mockReset();
+    vi.mocked(ensureOffscreen).mockImplementation(() => offscreenReady);
+    vi.mocked(announcePlayback).mockReset();
     vi.mocked(updatePlaybackState).mockReset();
     vi.mocked(updatePlaybackState).mockResolvedValue(undefined);
     vi.stubGlobal("chrome", {
@@ -792,6 +799,186 @@ describe("PlaybackController 冷启动与并发", () => {
     expect(updatePlaybackState).toHaveBeenCalledWith("a", {
       status: "playing",
       segmentOffsetMs: 4321,
+    });
+  });
+
+  describe("恢复会话时确保 Offscreen 存在", () => {
+    function stubRestoredLoading(): void {
+      chrome.storage.session.get = () =>
+        Promise.resolve({
+          "reader:activePlayback": {
+            sessionId: "restored",
+            articleId: "a",
+            currentOrdinal: 0,
+            status: "loading",
+          },
+        });
+    }
+
+    it("Offscreen 创建失败时降级为暂停并提示继续，不发送播放请求", async () => {
+      stubRestoredLoading();
+      const removeActive = vi.fn(() => Promise.resolve());
+      const writeActive = vi.fn((_items: unknown) => Promise.resolve());
+      chrome.storage.session.remove = removeActive;
+      chrome.storage.session.set = writeActive;
+      vi.mocked(ensureOffscreen).mockRejectedValue(
+        new AppError("OFFSCREEN_UNSUPPORTED", "当前浏览器不支持后台播放。"),
+      );
+
+      const controller = new PlaybackController();
+      await controller.ensureRestored();
+      await vi.waitFor(() => expect(controller.snapshot.status).toBe("paused"));
+
+      // 不许假 playing：既不播放，也不写成 error。
+      expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(false);
+      expect(controller.snapshot.error).toBe(ERROR_MESSAGES.OFFSCREEN_UNAVAILABLE);
+      expect(updatePlaybackState).not.toHaveBeenCalledWith(
+        "a",
+        expect.objectContaining({ status: "error" }),
+      );
+
+      // 不清持久化会话：用户点“继续”要从当前句接着播，不能从头再来。
+      expect(removeActive).not.toHaveBeenCalled();
+      const persisted = writeActive.mock.calls.at(-1)?.[0] as
+        { "reader:activePlayback"?: { status?: string; currentOrdinal?: number } } | undefined;
+      expect(persisted?.["reader:activePlayback"]).toMatchObject({
+        status: "paused",
+        currentOrdinal: 0,
+      });
+    });
+
+    it("Offscreen 就绪后才发送播放请求并进入播放中", async () => {
+      stubRestoredLoading();
+      const order: string[] = [];
+      vi.mocked(ensureOffscreen).mockImplementation(() => {
+        order.push("ensure");
+        return Promise.resolve();
+      });
+      chrome.runtime.sendMessage = ((message: {
+        type?: string;
+        payload?: { cacheKey?: string; sessionId?: string; ordinal?: number };
+      }) => {
+        runtimeMessages.push(message);
+        if (message.type === "offscreen/play") {
+          order.push("play");
+          return Promise.resolve({
+            applied: true,
+            sessionId: message.payload?.sessionId ?? "",
+            ordinal: message.payload?.ordinal ?? 0,
+          });
+        }
+        return Promise.resolve();
+      }) as typeof chrome.runtime.sendMessage;
+
+      const controller = new PlaybackController();
+      await controller.ensureRestored();
+      await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+
+      expect(order).toEqual(["ensure", "play"]);
+      expect(runtimeMessages.filter((message) => message.type === "offscreen/play")).toHaveLength(
+        1,
+      );
+      expect(controller.snapshot.error).toBeUndefined();
+    });
+
+    it("Offscreen 创建被取消时走取消路径，不弹错误提示", async () => {
+      stubRestoredLoading();
+      let rejectOffscreen: ((error: unknown) => void) | undefined;
+      offscreenReady = new Promise<void>((_resolve, reject) => {
+        rejectOffscreen = reject;
+      });
+
+      const controller = new PlaybackController();
+      await controller.ensureRestored();
+      await vi.waitFor(() => expect(ensureOffscreen).toHaveBeenCalled());
+      await controller.control("stop");
+      expect(controller.snapshot.status).toBe("stopped");
+
+      rejectOffscreen?.(new DOMException("操作已取消", "AbortError"));
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(controller.snapshot.status).toBe("stopped");
+      expect(controller.snapshot.error).toBeUndefined();
+      expect(runtimeMessages.some((message) => message.type === "offscreen/play")).toBe(false);
+      expect(vi.mocked(announcePlayback)).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: "error" }),
+        expect.anything(),
+      );
+    });
+
+    it("Offscreen 就绪前不会对外宣布播放中", async () => {
+      stubRestoredLoading();
+      let resolveOffscreen: (() => void) | undefined;
+      offscreenReady = new Promise<void>((resolve) => {
+        resolveOffscreen = resolve;
+      });
+
+      const controller = new PlaybackController();
+      await controller.ensureRestored();
+      await vi.waitFor(() => expect(ensureOffscreen).toHaveBeenCalled());
+
+      // 恢复后的 loading 阶段可以广播，但不能出现 playing。
+      expect(controller.snapshot.status).toBe("loading");
+      const announced = vi.mocked(announcePlayback).mock.calls.map(([progress]) => progress.status);
+      expect(announced).not.toContain("playing");
+
+      resolveOffscreen?.();
+      await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+    });
+
+    it("重复进入 run 不会重复创建 Offscreen", async () => {
+      const first = segments.get("a")![0]!;
+      segments.set("a", [
+        first,
+        {
+          ...first,
+          id: "a-1",
+          ordinal: 1,
+          text: "第二句。",
+          normalizedText: "第二句。",
+          textHash: "a-1",
+        },
+      ]);
+      articles.get("a")!.segmentCount = 2;
+
+      // 第三次创建（第二句的 run）挂起，用来观察等待期间没有额外的重复创建。
+      let releaseThird: (() => void) | undefined;
+      vi.mocked(ensureOffscreen).mockImplementation(() => {
+        if (vi.mocked(ensureOffscreen).mock.calls.length < 3) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          releaseThird = resolve;
+        });
+      });
+
+      const controller = new PlaybackController();
+      await controller.start("a");
+      await vi.waitFor(() =>
+        expect(runtimeMessages.filter((message) => message.type === "offscreen/play")).toHaveLength(
+          1,
+        ),
+      );
+      // startExclusive 一次 + 第一句的 run 一次。
+      expect(ensureOffscreen).toHaveBeenCalledTimes(2);
+
+      const sessionId = controller.snapshot.sessionId!;
+      await controller.handleOffscreenEvent({ event: "ended", sessionId, ordinal: 0 });
+      await vi.waitFor(() => expect(ensureOffscreen).toHaveBeenCalledTimes(3));
+
+      // 创建在途时再触发一次接续：run 已被 runningSessionId 挡住，不会再建一遍。
+      await controller.handleOffscreenEvent({ event: "ended", sessionId, ordinal: 0 });
+      expect(ensureOffscreen).toHaveBeenCalledTimes(3);
+      expect(runtimeMessages.filter((message) => message.type === "offscreen/play")).toHaveLength(
+        1,
+      );
+
+      releaseThird?.();
+      await vi.waitFor(() =>
+        expect(runtimeMessages.filter((message) => message.type === "offscreen/play")).toHaveLength(
+          2,
+        ),
+      );
+      expect(ensureOffscreen).toHaveBeenCalledTimes(3);
     });
   });
 });
