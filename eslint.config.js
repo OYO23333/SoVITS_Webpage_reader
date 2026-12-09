@@ -49,6 +49,20 @@ export default tseslint.config(
     },
   },
   {
+    // 截图脚本里的 page.evaluate 回调在浏览器上下文执行，会用到 chrome/CSS/window 等全局对象。
+    files: ["scripts/capture-screenshots.mjs"],
+    languageOptions: {
+      globals: {
+        AbortSignal: "readonly",
+        chrome: "readonly",
+        crypto: "readonly",
+        CSS: "readonly",
+        window: "readonly",
+        document: "readonly",
+      },
+    },
+  },
+  {
     // Playwright fixture 的 ({}, use) 是官方写法：deps 为空但 use 必须解构。
     files: ["tests/e2e/**/*.ts"],
     rules: {
