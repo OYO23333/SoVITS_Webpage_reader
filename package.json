@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "postinstall": "node scripts/copy-pdfjs-assets.mjs",
+    "pdfjs:assets": "node scripts/copy-pdfjs-assets.mjs",
     "zip": "wxt zip",
     "compile": "wxt prepare && tsc --noEmit",
     "test": "vitest run",
@@ -24,11 +26,13 @@
     "release:package": "pnpm notices:sync && pnpm zip && pnpm verify:package",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "dexie": "^4.0.11",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zustand": "^5.0.3"

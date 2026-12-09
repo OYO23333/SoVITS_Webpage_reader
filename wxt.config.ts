@@ -19,10 +19,10 @@ export default defineConfig({
   manifest: {
     name: "GPT-SoVITS Reader",
     description: "提取网页正文，使用本地 GPT-SoVITS 分句朗读。",
-    // 代码里无条件调用 chrome.offscreen.hasDocument()，该 API 自 Chrome 150 提供
-    // （offscreen 本身 109+，runtime.getContexts() 116+）。声明下限后旧版本在安装阶段
-    // 就被拒绝，而不是装完在播放/试听时抛 TypeError。
-    minimum_chrome_version: "150",
+    // Offscreen 本身自 Chrome 109 提供，存在性探测改用 chrome.runtime.getContexts()（116+），
+    // 不再依赖 Chrome 150 才有的 chrome.offscreen.hasDocument()。下限取 119：
+    // 安装阶段就拒绝更旧的浏览器，而不是装完在播放/试听时抛 TypeError。
+    minimum_chrome_version: "119",
     // 版本号唯一来源是 package.json；WXT 会回退到 pkg.version。
     // 不要在这里再写死 version，否则发布时会出现 manifest 与 package 漂移。
     default_locale: "zh_CN",

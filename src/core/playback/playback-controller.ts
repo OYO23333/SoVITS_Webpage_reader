@@ -107,6 +107,15 @@ export class PlaybackController extends PlaybackRuntimeState {
           void touchArticle(restored.articleId).catch((error) =>
             logger.error("刷新文章打开时间失败", error),
           );
+          // 停播约 30 秒后 Chrome 会回收 Offscreen；此时若直接对外宣布 playing，
+          // 界面就会显示“播放中”却没有声音。先探活，死文档降级为 paused 并给出可点击的提示。
+          if (restored.status === "playing" && !(await this.isOffscreenAlive())) {
+            this.status = "paused";
+            this.pauseRequested = true;
+            this.error = toUserMessage(
+              new AppError("OFFSCREEN_UNAVAILABLE", "后台播放器已停止，请点击“继续”。"),
+            );
+          }
           this.publish();
           if (restored.status === "loading") {
             // 内存里的删除标记在 SW 回收后会丢失，恢复时以 IndexedDB 实际记录为准。
@@ -150,6 +159,26 @@ export class PlaybackController extends PlaybackRuntimeState {
 
   private clearPersisted(): void {
     this.persistence.clearActive();
+  }
+
+  /**
+   * Offscreen 文档是否还在。停播约 30 秒后 Chrome 会回收 AUDIO_PLAYBACK 文档，
+   * 冷启动恢复时它往往已经不存在；探活失败只按“还在”处理，交给 run() 里的创建兜底。
+   */
+  private async isOffscreenAlive(): Promise<boolean> {
+    try {
+      const runtime = chrome.runtime as {
+        getContexts?: (filter: { contextTypes: string[] }) => Promise<unknown[]>;
+      };
+      if (typeof runtime.getContexts === "function") {
+        const contexts = await runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
+        return contexts.length > 0;
+      }
+      return true;
+    } catch (error) {
+      logger.error("检测后台播放器状态失败", error);
+      return true;
+    }
   }
 
   /** SW 冷启动后没有任何持久化会话时，用最近一次文章状态作为续播入口。 */
@@ -303,6 +332,26 @@ export class PlaybackController extends PlaybackRuntimeState {
           this.activeCacheGeneration = getCacheGeneration();
           this.activeOrdinal = ordinal;
           const settings = await getSettings();
+          if (!this.isCurrentSegment(sessionId, ordinal, signal)) return;
+          // SW 被回收后 Offscreen 文档可能已被 Chrome 关闭：恢复路径不经过 startExclusive，
+          // 必须在这里补一次创建，否则 offscreen/play 无人接收，UI 会假装在播放。
+          try {
+            await ensureOffscreen(signal);
+          } catch (error) {
+            // 取消不是故障：停止/切文已经走各自的收尾，这里静默退出。
+            if (!this.sessions.isCurrent(sessionId) || signal.aborted) return;
+            releaseSessionCacheKeys(sessionId);
+            // 不清持久化会话：用户点“继续”要从当前句接着播，不能从头再来。
+            // 先落到 paused 再 finishSynthesis，避免对外广播一次假的 loading。
+            this.status = "paused";
+            this.pauseRequested = true;
+            this.error = toUserMessage(
+              new AppError("OFFSCREEN_UNAVAILABLE", "后台播放器未能启动，请点击“继续”重试。"),
+            );
+            logger.error("创建 Offscreen 文档失败", error);
+            this.finishSynthesis(ordinal, false, sessionId);
+            return;
+          }
           if (!this.isCurrentSegment(sessionId, ordinal, signal)) return;
           const playSequence = ++this.playRequestSequence;
           const playResult = await requestOffscreenPlay(

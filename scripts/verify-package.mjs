@@ -20,10 +20,11 @@ import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 /**
- * 代码无条件调用 chrome.offscreen.hasDocument()，该 API 自 Chrome 150 提供。
+ * Offscreen 存在性探测使用 chrome.runtime.getContexts()（Chrome 116+），
+ * 不再依赖 Chrome 150 才提供的 chrome.offscreen.hasDocument()，因此下限为 119。
  * 改这里之前先改 wxt.config.ts 与调用点，三处必须一致。
  */
-const REQUIRED_MIN_CHROME_VERSION = "150";
+const REQUIRED_MIN_CHROME_VERSION = "119";
 
 const root = process.cwd();
 const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));

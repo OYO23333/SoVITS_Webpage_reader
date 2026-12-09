@@ -2,17 +2,39 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 interface OffscreenStub {
   createCalls: () => number;
+  getContextsCalls: () => number;
   release: () => void;
+  setExists: (value: boolean) => void;
+  setProbeError: (error: unknown) => void;
 }
 
-/** hasDocument 恒为 false，createDocument 挂起直到测试显式放行。 */
-function stubChrome(): OffscreenStub {
+interface StubOptions {
+  exists?: boolean;
+  withoutGetContexts?: boolean;
+}
+
+/** getContexts 默认报告“不存在”，createDocument 挂起直到测试显式放行。 */
+function stubChrome(options: StubOptions = {}): OffscreenStub {
   let createCalls = 0;
+  let getContextsCalls = 0;
+  let exists = options.exists ?? false;
+  let probeError: unknown;
   let releaseCreate: (() => void) | undefined;
+  const runtime: Record<string, unknown> = {};
+  if (!options.withoutGetContexts) {
+    runtime.getContexts = () => {
+      getContextsCalls += 1;
+      if (probeError !== undefined) return Promise.reject(probeError);
+      const contexts = exists
+        ? [{ contextType: "OFFSCREEN_DOCUMENT", contextId: "offscreen" }]
+        : [];
+      return Promise.resolve(contexts);
+    };
+  }
   vi.stubGlobal("chrome", {
+    runtime,
     offscreen: {
       Reason: { AUDIO_PLAYBACK: "AUDIO_PLAYBACK" },
-      hasDocument: () => Promise.resolve(false),
       createDocument: () => {
         createCalls += 1;
         return new Promise<void>((resolve) => {
@@ -23,14 +45,87 @@ function stubChrome(): OffscreenStub {
   });
   return {
     createCalls: () => createCalls,
+    getContextsCalls: () => getContextsCalls,
     release: () => releaseCreate?.(),
+    setExists: (value) => {
+      exists = value;
+    },
+    setProbeError: (error) => {
+      probeError = error;
+    },
   };
 }
 
-/** 让所有已排队的微任务跑完，使两个调用都进入共享创建事务。 */
+/** 让所有已排队的微任务跑完，使调用都进入共享创建事务。 */
 const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-describe("ensureOffscreen 并发创建", () => {
+describe("ensureOffscreen 探测与并发创建", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it("已有 offscreen 文档时不重复创建", async () => {
+    const stub = stubChrome({ exists: true });
+    const { ensureOffscreen } = await import("@/services/offscreen-service");
+    await ensureOffscreen();
+    expect(stub.getContextsCalls()).toBeGreaterThanOrEqual(1);
+    expect(stub.createCalls()).toBe(0);
+  });
+
+  it("没有 offscreen 文档时只创建一次", async () => {
+    const stub = stubChrome();
+    const { ensureOffscreen } = await import("@/services/offscreen-service");
+    const call = ensureOffscreen();
+    await tick();
+    expect(stub.createCalls()).toBe(1);
+    stub.release();
+    await call;
+  });
+
+  it("并发 3 次调用只创建 1 次", async () => {
+    const stub = stubChrome();
+    const { ensureOffscreen } = await import("@/services/offscreen-service");
+    const calls = [ensureOffscreen(), ensureOffscreen(), ensureOffscreen()];
+    await tick();
+    expect(stub.createCalls()).toBe(1);
+    stub.release();
+    await Promise.all(calls);
+  });
+
+  it("getContexts 抛错时返回 OFFSCREEN_UNSUPPORTED，且失败态不缓存", async () => {
+    const stub = stubChrome();
+    stub.setProbeError(new Error("getContexts unavailable"));
+    const { ensureOffscreen, OFFSCREEN_UNSUPPORTED } = await import("@/services/offscreen-service");
+    const error = await ensureOffscreen().then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    // vi.resetModules() 后服务与测试拿到的 AppError 不是同一个模块实例，按错误码断言。
+    expect((error as { code?: string }).code).toBe(OFFSCREEN_UNSUPPORTED);
+    expect(stub.createCalls()).toBe(0);
+
+    // 失败不能被缓存在 creating 上：下一次调用必须重新探测并正常创建。
+    stub.setProbeError(undefined);
+    const retry = ensureOffscreen();
+    await tick();
+    expect(stub.getContextsCalls()).toBeGreaterThan(1);
+    expect(stub.createCalls()).toBe(1);
+    stub.release();
+    await retry;
+  });
+
+  it("运行时缺少 getContexts 时返回 OFFSCREEN_UNSUPPORTED", async () => {
+    stubChrome({ withoutGetContexts: true });
+    const { ensureOffscreen, OFFSCREEN_UNSUPPORTED } = await import("@/services/offscreen-service");
+    const error = await ensureOffscreen().then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect((error as { code?: string }).code).toBe(OFFSCREEN_UNSUPPORTED);
+  });
+});
+
+describe("ensureOffscreen 并发取消", () => {
   beforeEach(() => {
     vi.resetModules();
   });

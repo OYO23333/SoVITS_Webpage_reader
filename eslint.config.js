@@ -13,6 +13,8 @@ export default tseslint.config(
       "test-results",
       "src/wxt.d.ts",
       ".rewrite-normalize.cjs",
+      // pdfjs-dist 的 worker 是第三方压缩产物，由 scripts/copy-pdfjs-assets.mjs 复制。
+      "public/pdfjs",
     ],
   },
   js.configs.recommended,
