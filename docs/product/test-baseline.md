@@ -7,6 +7,8 @@
 > **后续变化（2026-12-09 补注）**：本文记录的是 v0.1.1 历史基线（29 文件 / 156 用例），数字保留不改。截至 v0.2 W1 实现（commit `fa67c2d`，T-01 + T-02 + T-04 合入），基线已增至 **30 文件 / 176 用例**（T-02 +5、T-04 +10、T-01 +5），当前真实值见 `docs/development.md` 与 `docs/overview.md`。
 >
 > **再补注（2026-12-09，合并 `feat/pdf-wiring`）**：截至本次合并，基线为 **32 文件 / 190 用例**，`pnpm test` 全绿（`Duration 2.83s`）。增量来自 PDF 接线：新增 `tests/unit/extraction/pdf/pdf-article.test.ts`（13 例）与 `tests/unit/extraction/extract-article.test.ts`（1 例）。本文正文的 29/156 与表格中的逐文件数字仍是 v0.1.1 历史快照，不随之改动。
+>
+> **最新基线（2026-12-09，合并 `feat/pdf-pageindex`）**：截至本次合并，基线为 **34 文件 / 196 用例**，`pnpm test` 全绿（本机复跑 `Duration 4.95s`，耗时随机器波动，只记文件/用例数）。新增 `tests/unit/extraction/pdf/pdf-page-index.test.ts` 与 `tests/unit/cache/cache-key-page.test.ts`。§0 第 4 条“缓存键不加页码维度”的判断已被实际实现推翻：`createCacheKey` 增加可选 `pageIndex` 第四参，详见 `docs/product/prd-pdf-epub.md` §3.2。
 
 ## 0 结论摘要
 

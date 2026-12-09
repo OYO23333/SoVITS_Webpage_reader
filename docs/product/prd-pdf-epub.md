@@ -4,20 +4,27 @@
 > 用户群：极客玩家优先；首发功能：本地 PDF / EPUB 阅读。协议：MIT 保留，并预留服务型 Freemium 边界。
 > 本文依据：`docs/product/test-baseline.md`（R1）；当前 Article、缓存键、Workbench 与消息校验源码。除进度表里标为已实现的部分，其余仍为目标契约，不能误读为现有行为。
 
-## 0. 实现进度（2026-12-09，合并 `feat/pdf-wiring` 后）
+## 0. 实现进度（2026-12-09，合并 `feat/pdf-pageindex` 后）
 
-| 范围                                         | 状态     | 落点                                                                                                                       |
-| -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| PDF 文本层提取（纯库）                       | 已实现   | `src/core/extraction/pdf/pdf-text-extractor.ts`；pdfjs `6.5.438`，按 y 聚行、按纵距分段，输出 `pageCount`/`emptyTextLayer` |
-| PDF 接入 `extract-article.ts`                | 已实现   | `isPdfBinary` / `extractPdfArticle` / `mapPdfExtractionError`；标题取 PDF `Info.Title`，缺失回退文件名，再回退「PDF 文档」 |
-| Workbench 导入入口                           | 已实现   | 「导入 PDF」按钮 + 隐藏 file input；`sourceType: "pdf"`；成功提示「已导入《…》，可以开始朗读了。」                         |
-| pdf.js worker / cmaps 进生产包               | 已实现   | `.output/chrome-mv3/pdfjs/pdf.worker.min.mjs` 与 `pdfjs/cmaps/*.bcmap`，不走 CDN                                           |
-| 错误码                                       | 已实现   | `src/utils/error-catalog.ts` 的 `PDF_*`，统一经 `toUserMessage()` 展示                                                     |
-| 商店截图（PDF 真实导入）                     | 已实现   | `docs/store/screenshots/04-pdf-reading.png`，由 `scripts/capture-screenshots.mjs` 生成                                     |
-| **EPUB 解析 / 章节续播**                     | **未做** | 本 PRD 的 P3、US-03、US-08 及 `epub` 相关字段仍为设计                                                                      |
-| PDF 页码定位（US-02）、按页跳转（US-06）     | 未做     | 提取结果里有 `pageCount`，但 `ArticleSegment` 尚未写 `pageIndex`，UI 无页码                                                |
-| 扫描件 OCR、PDF 批注/写回、文件去重（US-05） | 未做     | 与 §1 非目标一致：无文本层时只提示，不保存空文章                                                                           |
-| 大文件保护（T-17 口径）                      | 部分     | 目前是工作台里 >50 MB 直接拒绝（`PDF_TOO_LARGE`），没有配额回滚与分块解析                                                  |
+| 范围                                         | 状态     | 落点                                                                                                                                                                                                                                                                  |
+| -------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PDF 文本层提取（纯库）                       | 已实现   | `src/core/extraction/pdf/pdf-text-extractor.ts`；pdfjs `6.5.438`，按 y 聚行、按纵距分段，输出 `pageCount`/`emptyTextLayer`                                                                                                                                            |
+| PDF 接入 `extract-article.ts`                | 已实现   | `isPdfBinary` / `extractPdfArticle` / `mapPdfExtractionError`；标题取 PDF `Info.Title`，缺失回退文件名，再回退「PDF 文档」                                                                                                                                            |
+| Workbench 导入入口                           | 已实现   | 「导入 PDF」按钮 + 隐藏 file input；`sourceType: "pdf"`；成功提示「已导入《…》，可以开始朗读了。」                                                                                                                                                                    |
+| pdf.js worker / cmaps 进生产包               | 已实现   | `.output/chrome-mv3/pdfjs/pdf.worker.min.mjs` 与 `pdfjs/cmaps/*.bcmap`，不走 CDN                                                                                                                                                                                      |
+| 错误码                                       | 已实现   | `src/utils/error-catalog.ts` 的 `PDF_*`，统一经 `toUserMessage()` 展示                                                                                                                                                                                                |
+| 商店截图（PDF 真实导入）                     | 已实现   | `docs/store/screenshots/04-pdf-reading.png`，由 `scripts/capture-screenshots.mjs` 生成                                                                                                                                                                                |
+| **EPUB 解析 / 章节续播**                     | **未做** | 本 PRD 的 P3、US-03、US-08 及 `epub` 相关字段仍为设计                                                                                                                                                                                                                 |
+| PDF 页码定位（US-02）、按页跳转（US-06）     | 已实现   | `page-offsets.ts` 按页拼接并产出 `PageOffset[]`（`pageNumber` 1 起 + `startChar/endChar`）；`sourceLocator.pageIndex` 写 1 起页码；`page-navigation.ts` 的 `findOrdinalForPage` 跳到该页首个分句，空页向后顺延；Workbench 显示「第 N / M 页」、跳页输入与 `P{n}` 徽标 |
+| 扫描件 OCR、PDF 批注/写回、文件去重（US-05） | 未做     | 与 §1 非目标一致：无文本层时只提示，不保存空文章                                                                                                                                                                                                                      |
+| 大文件保护（T-17 口径）                      | 部分     | 目前是工作台里 >50 MB 直接拒绝（`PDF_TOO_LARGE`），没有配额回滚与分块解析                                                                                                                                                                                             |
+
+**页码定位的两个已知限制：**
+
+1. **旧文章没有 `pageOffsets`**：本次合并前导入的 PDF 文章未保存页边界，页码栏与 `P{n}` 徽标不显示，也没有 Dexie 迁移；需要重新导入同一 PDF 才能获得页码定位。
+2. **页码按 pdfjs 文本层页序计数**：页码是拼接文本时的物理页序号（1 起），不解析 PDF `PageLabels`。若 PDF 使用封面/罗马数字页标签，或阅读器按页标签显示，扩展的「第 N 页」会与阅读器看到的页码不一致。
+
+**跳页交互决策：** 暂停或未播放时输入页码只移动本地高亮并滚动到目标句，**不自动开始播放**；正在播放/加载时才以目标句为起点重启播放会话。理由与文案见 `docs/product/ux-boundaries.md` §D。
 
 ## 1. 目标与非目标
 
@@ -36,11 +43,11 @@
 | ID    | 用户故事                                                                                          | 可测验收标准                                                                                                                                                                                                                                    |
 | ----- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | US-01 | 作为**极客玩家**，我想拖入一份本地文本型 PDF，以便不离开浏览器就试听论文。                        | 将 3 页含文本 PDF 拖入 Workbench；标题显示文件名；提取到的非空句子数大于 0；选择首句后 mock TTS 收到一次合成请求。[落点: Workbench PDF dropzone；待新增：`tests/unit/workbench/document-import.test.tsx`（该目录随 spec 一并新建，当前不存在）] |
-| US-02 | 作为**论文重度读者**，我想知道当前朗读句来自哪一页，以便回看原文。                                | 每个 PDF segment 保存 `pageIndex`；播放第 2 页首句时 UI 显示“第 2 页”；定位信息不改变句子的 cacheKey。[落点: `ArticleSegment.sourceLocator`；新增 PDF locator]                                                                                  |
+| US-02 | 作为**论文重度读者**，我想知道当前朗读句来自哪一页，以便回看原文。                                | 每个 PDF segment 在 `sourceLocator.pageIndex` 保存 1 起页码；播放第 2 页首句时 UI 显示“第 2 页”；新导入 PDF 的 cacheKey 额外包含 `pageIndex`（见 §3.2）。[落点: `ArticleSegment.sourceLocator`；`page-offsets.ts`]                              |
 | US-03 | 作为**极客玩家**，我想导入 EPUB 并按 spine 顺序朗读，以便不中断地听完整本书。                     | 对包含 3 个 spine item 的 fixture，segment 顺序严格等于 spine 顺序；章节末句结束后进入下一章首句。[落点: 新增 EPUB adapter 与 chapter scheduler]                                                                                                |
 | US-04 | 作为**论文重度读者**，我想关闭 Workbench 后恢复上次句子，以便从上次位置继续。                     | 播放后关闭再打开同一 Article，恢复到最后持久化 ordinal / locator；允许的恢复误差不超过当前句，不回到更早章节。[落点: 现有 `src/core/playback/` 恢复链 + 文档 locator 持久化]                                                                    |
 | US-05 | 作为**极客玩家**，我想重复导入相同文件时复用文本和音频缓存，以便减少解析与合成等待。              | 同一字节内容导入两次，复用稳定的 `articleId` 与相同文本/preset 的 cacheKey；文件名改变不导致 cacheKey 改变。[落点: Article 去重适配；现有 `src/core/cache/cache-key.ts`]                                                                        |
-| US-06 | 作为**论文重度读者**，我想跳到章节或页码，以便快速找到指定段落。                                  | 输入有效页/选章节后当前 locator 落在目标范围；跳转不得重复创建相同文本的合成任务；不存在的页/章节给出可读提示。[落点: Workbench locator 导航与章节目录]                                                                                         |
+| US-06 | 作为**论文重度读者**，我想跳到章节或页码，以便快速找到指定段落。                                  | 输入有效页/选章节后当前 locator 落在目标范围；暂停时跳页只移动高亮、不自动播放；跳转不得重复创建相同文本的合成任务；不存在的页/章节给出可读提示。[落点: Workbench locator 导航与章节目录]                                                       |
 | US-07 | 作为**极客玩家**，我想在无文本层或 DRM 文件上看到明确原因，以便改用可读文件而不是面对空白播放器。 | 固定 fixture 分别返回 `PDF_NO_TEXT_LAYER`、`EPUB_DRM_UNSUPPORTED`；UI 显示对应中文提示，播放按钮不可用。[落点: `src/utils/error-messages.ts` 新增错误映射]                                                                                      |
 | US-08 | 作为**论文重度读者**，我想暂停后切到别的章节再继续，以便按自己的阅读节奏听书。                    | 暂停后选章节，恢复时播放所选章节首个 locator；旧章节的未完成合成不得覆盖当前播放会话。[落点: `src/core/playback/` 会话与文档导航集成]                                                                                                           |
 
@@ -58,7 +65,7 @@
 | `contentHash`                               | `string`                               | 规范化提取全文的内容摘要                                              | 是                                               | 无；是内容身份，不是音频内容维度；本地文件去重需新增查询（见 D2） |
 | `rawText`                                   | `string`                               | 按 PDF 页序或 EPUB spine 顺序连接后的原文                             | 是，可为空仅用于失败记录                         | 每段文本独立传入现有键算法                                        |
 | `extractionMeta`                            | `Record<string, unknown>?`             | `{format, pageCount?, spineCount?, parserVersion?, fileFingerprint?}` | 否                                               | 无                                                                |
-| `ArticleSegment.sourceLocator.pageIndex`    | `number?`，0-based 内部页索引          | PDF 页序；UI 显示 `pageIndex + 1`                                     | PDF segment 建议必填                             | 无                                                                |
+| `ArticleSegment.sourceLocator.pageIndex`    | `number?`，1-based 页码                | PDF 页序；直接作为 UI 页码                                            | 新导入且 `pageOffsets` 一致的 PDF segment 必填   | 有：作为可选第四参参与 `createCacheKey` 哈希（见 §3.2）           |
 | `ArticleSegment.sourceLocator.chapterHref`  | `string?`                              | EPUB manifest/spine href                                              | EPUB segment 建议必填                            | 无                                                                |
 | `ArticleSegment.sourceLocator.chapterIndex` | `number?`                              | EPUB spine 序号（0-based）                                            | EPUB segment 建议必填                            | 无                                                                |
 | `ArticleSegment.charStart/charEnd`          | `number`                               | 拼接后 `rawText` 的半开区间                                           | 必填                                             | 无；保证可从原文回切                                              |
@@ -71,16 +78,16 @@
 
 ### 3.2 缓存键策略与兼容
 
-**不增加 `sourceType`、`pageIndex`、`chapterHref` 或 locator 维度。**现有键由 cache version、provider、规范化文本、音色指纹、推理参数和分段器版本构成（`src/core/cache/cache-key.ts:7-35`）；相同句子由相同配置合成的音频应跨文档复用。locator 是导航元数据，不改变 TTS 输出。[落点: 保持 `createCacheKey(provider, preset, text)` 三参接口]
+**页码参与缓存键（2026-12-09 合并后实际实现，取代原“不增加维度”决策）。**`createCacheKey` 增加可选第四参 `pageIndex`；PDF 分句传入 `sourceLocator.pageIndex`，同一文本在不同页得到不同 cacheKey。`sourceType`、`chapterHref`、`chapterIndex` 仍不进键。三参调用保持逐字符兼容，`CACHE_VERSION` 未升；代价是同一句跨页/跨文档不再复用音频，若后续要恢复跨页复用，需单独评估键算法与缓存失效。[落点: `src/core/cache/cache-key.ts`]
 
-这样不会把 R1 点名的 5 个既有 spec 改成新契约：`cache-key.test.ts`、`lifecycle.test.ts`、`playback-controller.test.ts`、`article-service.test.ts`、`history-repository.test.ts`。其中 `cache-key.test.ts` 保持三参调用；Article 新字段保持可选；旧来源通过兼容函数映射，不把新必填字段加到所有既有夹具。[落点: 上述 5 个测试只追加 PDF/EPUB 兼容用例，不改现有断言]
+这样不会改 R1 点名的 5 个既有 spec 的三参契约：`cache-key.test.ts`、`lifecycle.test.ts`、`playback-controller.test.ts`、`article-service.test.ts`、`history-repository.test.ts`。页码维度由新增的 `tests/unit/cache/cache-key-page.test.ts` 锁定（不同页不同键；不传 `pageIndex` 时与 v4 基线逐字符一致）；Article 新字段保持可选，旧来源通过兼容函数映射。[落点: 上述 5 个测试不改现有断言，另加页码专用用例]
 
 兼容策略：
 
 1. `SourceType` 扩为 `page | selection | manual | pdf | epub`；`Article` 不新增必填字段，locator 的新键均可选。[落点: `src/types/article.ts`]
 2. 旧记录 `sourceType` 已是必填三值，不需要补默认；兼容只处理新增可选 locator 字段的缺省读取。读取函数对缺失 `extractionMeta`/`pageIndex`/`chapterHref` 返回 undefined，不把新字段回填成假值。[落点: Article 读取适配层]
 3. 消息边界将 `SOURCE_TYPES` 白名单同步扩展，避免合法文档被拒；R1 已确认当前白名单为 `src/messaging/validate.ts:14`，Workbench 还需将 state 类型扩为 `SourceType`（`src/entrypoints/workbench/App.tsx:26,48`）。[落点: `src/messaging/validate.ts`、`src/entrypoints/workbench/App.tsx`]
-4. 不迁移音频缓存、不升 `CACHE_VERSION`，因为键算法不变；若实现阶段改了音频输入规范，再单独评估版本递增与缓存失效。[落点: `src/core/cache/cache-key.ts`]
+4. 不迁移音频缓存、不升 `CACHE_VERSION`：三参调用与旧键逐字符一致，新增 `pageIndex` 只影响新导入 PDF 的键，不会让既有缓存失效；若后续改音频输入规范，再单独评估版本递增与缓存失效。[落点: `src/core/cache/cache-key.ts`]
 
 ### 3.3 决策记录（实现前锁定）
 
