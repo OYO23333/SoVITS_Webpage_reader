@@ -63,8 +63,8 @@ jobs:
             if (manifest.content_security_policy) fail("生产 manifest 不应含开发 CSP");
             if (manifest.side_panel || manifest.sidePanel) fail("本分支已移除 Side Panel");
             if (manifest.options_page || manifest.options_ui) fail("声音设置已合并到阅读工作台");
-            // 代码无条件调用 chrome.offscreen.hasDocument()（Chrome 150+），缺这个下限会让旧版本装上后崩溃。
-            if (manifest.minimum_chrome_version !== "150") fail(`minimum_chrome_version 应为 150，实际 ${manifest.minimum_chrome_version}`);
+            // Offscreen 存在性探测走 chrome.runtime.getContexts()（Chrome 116+），下限为 119。
+            if (manifest.minimum_chrome_version !== "119") fail(`minimum_chrome_version 应为 119，实际 ${manifest.minimum_chrome_version}`);
             for (const file of ["background.js","popup.html","workbench.html","offscreen.html"]) {
               if (!fs.existsSync(`.output/chrome-mv3/${file}`)) fail(`缺少 ${file}`);
             }
