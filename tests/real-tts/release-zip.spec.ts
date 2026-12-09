@@ -5,7 +5,7 @@
  * 构建目录，也不追加任何主机权限——即用户拿到的那份文件。
  *
  * 这里能自动验证什么：
- *   1. ZIP 能解开，manifest 是生产版（无 host_permissions、min Chrome 150）
+ *   1. ZIP 能解开，manifest 是生产版（无 host_permissions、min Chrome 119）
  *   2. 干净 profile 里能加载、SW 能起、工作台能渲染
  *   3. 许可文件随包分发
  *   4. 未授予主机权限时，产品给出明确错误而不是静默失败
@@ -63,7 +63,7 @@ test("干净 profile 加载发布 ZIP：manifest、许可文件、UI 与权限�
     console.log(`[release-zip] manifest: ${JSON.stringify(manifest)}`);
     // 发布包必须没有常驻主机权限；这条守不住，CWS 的权限说明口径就变了。
     expect(manifest.host_permissions ?? []).toEqual([]);
-    expect(manifest.minimum_chrome_version).toBe("150");
+    expect(manifest.minimum_chrome_version).toBe("119");
     expect(manifest.optional_host_permissions ?? []).toContain("http://*/*");
     expect(manifest.permissions ?? []).not.toContain("tabs");
 
