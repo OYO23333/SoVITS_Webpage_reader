@@ -12,7 +12,7 @@
 2. **静态检查干净**：`pnpm compile` 通过（WXT 生成类型 671 ms）；`pnpm lint` 与 `pnpm format:check` 均 exit 0，无既存告警。本文档初次写入后曾因未格式化导致 `format:check` 报错，执行 Prettier 后恢复通过，不属于代码告警。
 3. **PDF/EPUB 按“新增适配器 + 新增 `sourceType` 字面量”接入时，现有单测必然红 0 个**；但会触发 **1 处 TypeScript 编译错误**（`src/entrypoints/workbench/App.tsx:48`）和 **1 处运行时校验漏洞**（`src/messaging/validate.ts:14` 的 `SOURCE_TYPES` 白名单）。两者都不在现有单测覆盖范围内，`pnpm test` 会保持绿色，属于“测试没红但功能坏了”的盲区。
 4. **缓存键不需要为 PDF 页码 / EPUB 章节增加维度**。现有键只由「文本 + 音色指纹 + 分段器版本」决定（`src/core/cache/cache-key.ts:14-35`），同一句在不同页/不同书命中同一键是正确行为；页码应进 `Article`/`ArticleSegment` 元数据与 `SourceLocator`，不进键。强行改签名会让 `tests/unit/cache/cache-key.test.ts` 的 4 个用例全部编译失败，并显著降低跨文档命中率。
-5. **合规现状：主体材料齐备，商店提交物缺失**。LICENSE / PRIVACY.md / THIRD_PARTY_NOTICES / 图标均已具备；缺 **10 项**（8 项硬性/法律/发布一致性 + 2 项建议），其中最关键的是**可公开访问的隐私政策 URL、商店截图、single purpose 声明、逐条权限理由、CWS 联系邮箱、数据使用披露**。
+5. **合规现状：主体材料齐备，商店提交物缺失**。LICENSE / PRIVACY.md / THIRD_PARTY_NOTICES / 图标均已具备；缺 **10 项**（8 项硬性/法律/发布一致性 + 2 项建议），其中最关键的是**可公开访问的隐私政策 URL、商店截图、single purpose 声明、逐条权限理由、数据使用披露**（CWS 联系邮箱 `qaqhh22333@Gmail.com` 已就位，待人工填入后台）。
 
 ## 1 基线数字（原文粘贴）
 
@@ -166,7 +166,7 @@ PDF/EPUB 若通过 **Workbench 文件选择器（File API）** 导入，则**不
 | 隐私政策覆盖 optional host permissions 用途 | `PRIVACY.md:64-74`「可选主机权限｜访问你配置的 TTS 服务地址｜逐 origin，由你授权」                                             |
 | 隐私政策覆盖缓存数据                        | `PRIVACY.md:30`（音频缓存 512 MiB）、`:80-86`（清缓存路径）                                                                    |
 | 隐私政策覆盖卸载后数据留存                  | `PRIVACY.md:104-108`「卸载扩展：浏览器会删除该扩展的全部本地存储」                                                             |
-| 隐私政策含联系方式                          | `PRIVACY.md` §10（152-161 行，GitHub Issues 链接）；仅覆盖“政策联系方式”，不等于 CWS 联系邮箱                                  |
+| 隐私政策含联系方式                          | `PRIVACY.md` §10（152-157 行，`qaqhh22333@Gmail.com` + GitHub Issues）；仅覆盖“政策联系方式”，不等于 CWS 后台联系邮箱          |
 | 远程代码声明                                | `PRIVACY.md:130-132`；生产 manifest 由 CI 断言无开发 CSP（`.github/workflows/ci.yml:62-70`）                                   |
 | 儿童条款                                    | `PRIVACY.md:138-142`                                                                                                           |
 | 第三方许可：readability 0.6.0 Apache-2.0    | `THIRD_PARTY_NOTICES.md:16`，全文声明 `:49-65`                                                                                 |
@@ -189,7 +189,7 @@ PDF/EPUB 若通过 **Workbench 文件选择器（File API）** 导入，则**不
 | 2   | 商店截图 0 张                         | 仓库无 `store-assets/` 或截图目录；`docs/testing-and-release.md:163` 明写「仍需单独准备截图」                                                       | 准备 1–5 张 **1280×800**（或 640×400）PNG：①工作台正文分句 ②播放浮层 ③声音设置 ④历史列表 ⑤缓存用量。CWS 最低 1 张，建议 5 张。                               |
 | 3   | single purpose 一句话声明             | 无 `CHROMEWEBSTORE.md`                                                                                                                              | 写入商店表单：`Reads the article you choose and reads it aloud through your own local GPT-SoVITS service.`                                                   |
 | 4   | 逐条权限理由文案                      | 无 `CHROMEWEBSTORE.md`；`docs/testing-and-release.md:190` 列为待办                                                                                  | 粘贴第 4 节草稿到 CWS「Permission justification」各字段。                                                                                                    |
-| 5   | CWS 联系邮箱                          | `PRIVACY.md` §10 只有 GitHub Issues 链接，没有 email；仓库公开访问当前为 404，该链接不能作为公开支持入口                                            | 在 CWS 账号/商品页填写可用的支持邮箱；可选再填 GitHub Issues 作为支持 URL。                                                                                  |
+| 5   | CWS 联系邮箱                          | `PRIVACY.md` §10 已填 `qaqhh22333@Gmail.com`；GitHub Issues 标注仓库公开后启用，不作唯一入口                                                        | 在 CWS 开发者账号「联系邮箱」与商品页支持邮箱字段各填一次，并从外部邮箱发信验证可达。                                                                        |
 | 6   | CWS 数据使用披露（Privacy practices） | 仓库无提交记录，无法核验                                                                                                                            | 在后台勾选/说明：处理 **Website content**（用户主动选择的正文）；仅发送到用户配置的 TTS 端点；不向开发者传输、不出售、不用于广告或信用评估；无账号、无遥测。 |
 | 7   | `scheduler 0.28.0` 未列入第三方声明   | `pnpm list --prod --depth=2` 显示 `react-dom 19.3.1 └── scheduler 0.28.0`；`THIRD_PARTY_NOTICES.md:14-20` 表内无此项                                | 在依赖表加一行：scheduler 0.28.0，MIT，Copyright (c) Meta Platforms, Inc. and affiliates。                                                                   |
 | 8   | README 版本/测试数字漂移              | `README.md:16`、`:22` 写 `gpt-sovits-reader-0.1.0-chrome.zip`，实际 `package.json:3` 为 `0.1.1`；`README.md:89` 写「28 文件 142 项」，实测 29 / 156 | 两处文件名改为 `0.1.1`；第 89 行改为「29 个文件 156 项」。                                                                                                   |

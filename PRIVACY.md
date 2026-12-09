@@ -151,14 +151,10 @@ Chrome Web Store 及浏览器自身对扩展安装、更新、崩溃的统计由
 
 ## 10. 联系方式
 
-- **问题反馈**：<https://github.com/OYO23333/SoVITS_Webpage_reader/issues>
-- **隐私专用邮箱**：**待补 —— 发布前必须填入一个可从外部收信的真实邮箱。**
+- **隐私与一般咨询邮箱**：[qaqhh22333@Gmail.com](mailto:qaqhh22333@Gmail.com)（首选，可直接点击发信）
+- **问题反馈**：GitHub Issues <https://github.com/OYO23333/SoVITS_Webpage_reader/issues>（**仓库公开后启用**；当前为私有仓库，外部无法访问，请优先使用上面的邮箱）
 
-> ⚠️ 待办（发布前必须处理，否则不要提交商店）：
->
-> 1. 上面的 Issue 链接指向的仓库目前是**私有**的，外部用户打不开，**不能作为有效支持入口**。
-> 2. 邮箱一行现在是占位文字，Chrome Web Store 表单要求填写可用的联系邮箱，并会人工验证可达性。
-> 3. 两者都就绪后，删掉这段 ⚠️ 待办说明再发布。
+邮件中请勿附带你要朗读的正文或任何个人敏感信息，说明问题即可。
 
 ---
 
@@ -168,4 +164,4 @@ GPT-SoVITS Reader has no developer account system, no backend, and no telemetry.
 
 **Deleting your data.** Open the Workbench → "声音设置" (Voice settings) → "本地存储" (Local storage) section. "清空音频缓存" clears all cached audio only; it does not touch articles, history, or playback position. The "历史记录条数 (0–50)" field trims or disables reading history. This version has **no per-article delete control**; to remove articles and segments, uninstall the extension from `chrome://extensions` (which wipes its IndexedDB and `chrome.storage.local`) and install it again.
 
-**Contact.** GitHub Issues at <https://github.com/OYO23333/SoVITS_Webpage_reader/issues>; a dedicated privacy email will be published before the store release.
+**Contact.** Email <qaqhh22333@Gmail.com> (preferred). GitHub Issues at <https://github.com/OYO23333/SoVITS_Webpage_reader/issues> will be enabled once that repository is made public.
