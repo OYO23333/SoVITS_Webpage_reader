@@ -162,13 +162,13 @@ PDF/EPUB 若通过 **Workbench 文件选择器（File API）** 导入，则**不
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | 许可证类型                                  | MIT（`LICENSE:1`）                                                                                                             |
 | 版权年份与权利人                            | `Copyright (c) 2026 OYO23333`（`LICENSE:3`）                                                                                   |
-| 隐私政策覆盖本地 TTS 数据流                 | `PRIVACY.md:20-28`（数据处理表）、`:30-40`（网络请求，含非 loopback 时正文离开本机的提示）                                     |
-| 隐私政策覆盖 optional host permissions 用途 | `PRIVACY.md:44-52`，第 50 行「可选主机权限｜访问你配置的 TTS 服务地址｜逐 origin，由你授权」                                   |
-| 隐私政策覆盖缓存数据                        | `PRIVACY.md:26`（音频缓存 512 MiB）、`:56-58`（清缓存路径）                                                                    |
-| 隐私政策覆盖卸载后数据留存                  | `PRIVACY.md:58`「卸载扩展：浏览器会删除该扩展的全部本地存储」                                                                  |
-| 隐私政策含联系方式                          | `PRIVACY.md:78-80`（GitHub Issues 链接）；仅覆盖“政策联系方式”，不等于 CWS 联系邮箱                                            |
-| 远程代码声明                                | `PRIVACY.md:62-64`；生产 manifest 由 CI 断言无开发 CSP（`.github/workflows/ci.yml:62-70`）                                     |
-| 儿童条款                                    | `PRIVACY.md:70-72`                                                                                                             |
+| 隐私政策覆盖本地 TTS 数据流                 | `PRIVACY.md:24-38`（数据处理表）、`:40-51`（网络请求，含非 loopback 时正文离开本机的提示）                                     |
+| 隐私政策覆盖 optional host permissions 用途 | `PRIVACY.md:64-74`「可选主机权限｜访问你配置的 TTS 服务地址｜逐 origin，由你授权」                                             |
+| 隐私政策覆盖缓存数据                        | `PRIVACY.md:30`（音频缓存 512 MiB）、`:80-86`（清缓存路径）                                                                    |
+| 隐私政策覆盖卸载后数据留存                  | `PRIVACY.md:104-108`「卸载扩展：浏览器会删除该扩展的全部本地存储」                                                             |
+| 隐私政策含联系方式                          | `PRIVACY.md` §10（152-161 行，GitHub Issues 链接）；仅覆盖“政策联系方式”，不等于 CWS 联系邮箱                                  |
+| 远程代码声明                                | `PRIVACY.md:130-132`；生产 manifest 由 CI 断言无开发 CSP（`.github/workflows/ci.yml:62-70`）                                   |
+| 儿童条款                                    | `PRIVACY.md:138-142`                                                                                                           |
 | 第三方许可：readability 0.6.0 Apache-2.0    | `THIRD_PARTY_NOTICES.md:16`，全文声明 `:49-65`                                                                                 |
 | 第三方许可：dexie 4.x Apache-2.0            | `THIRD_PARTY_NOTICES.md:17`，全文声明 `:31-47`                                                                                 |
 | 第三方许可：react / react-dom 19.x MIT      | `THIRD_PARTY_NOTICES.md:18-19`，`:67-70`                                                                                       |
@@ -179,7 +179,7 @@ PDF/EPUB 若通过 **Workbench 文件选择器（File API）** 导入，则**不
 | 最低浏览器版本                              | `minimum_chrome_version: "150"`（`wxt.config.ts:25`），CI 断言（`.github/workflows/ci.yml:67`）                                |
 | 权限最小化                                  | 仅 `storage / activeTab / scripting / offscreen`（`wxt.config.ts:34`），无 `<all_urls>`，无 `host_permissions`                 |
 | 无 `storage.sync`（无云端数据外传）         | `src/` 仅使用 `storage.local` 与 `storage.session`（`src/core/playback/playback-persistence.ts:22-47`），全仓无 `storage.sync` |
-| 数据披露口径                                | 无账号、无遥测、无业务后端（`PRIVACY.md:16-18`）                                                                               |
+| 数据披露口径                                | 无账号、无遥测、无业务后端（`PRIVACY.md:16-22`）                                                                               |
 
 ### 3.2 缺失（按可执行动作列出）
 
@@ -189,7 +189,7 @@ PDF/EPUB 若通过 **Workbench 文件选择器（File API）** 导入，则**不
 | 2   | 商店截图 0 张                         | 仓库无 `store-assets/` 或截图目录；`docs/testing-and-release.md:163` 明写「仍需单独准备截图」                                                       | 准备 1–5 张 **1280×800**（或 640×400）PNG：①工作台正文分句 ②播放浮层 ③声音设置 ④历史列表 ⑤缓存用量。CWS 最低 1 张，建议 5 张。                               |
 | 3   | single purpose 一句话声明             | 无 `CHROMEWEBSTORE.md`                                                                                                                              | 写入商店表单：`Reads the article you choose and reads it aloud through your own local GPT-SoVITS service.`                                                   |
 | 4   | 逐条权限理由文案                      | 无 `CHROMEWEBSTORE.md`；`docs/testing-and-release.md:190` 列为待办                                                                                  | 粘贴第 4 节草稿到 CWS「Permission justification」各字段。                                                                                                    |
-| 5   | CWS 联系邮箱                          | `PRIVACY.md:80` 只有 GitHub Issues 链接，没有 email；仓库公开访问当前为 404，该链接不能作为公开支持入口                                             | 在 CWS 账号/商品页填写可用的支持邮箱；可选再填 GitHub Issues 作为支持 URL。                                                                                  |
+| 5   | CWS 联系邮箱                          | `PRIVACY.md` §10 只有 GitHub Issues 链接，没有 email；仓库公开访问当前为 404，该链接不能作为公开支持入口                                            | 在 CWS 账号/商品页填写可用的支持邮箱；可选再填 GitHub Issues 作为支持 URL。                                                                                  |
 | 6   | CWS 数据使用披露（Privacy practices） | 仓库无提交记录，无法核验                                                                                                                            | 在后台勾选/说明：处理 **Website content**（用户主动选择的正文）；仅发送到用户配置的 TTS 端点；不向开发者传输、不出售、不用于广告或信用评估；无账号、无遥测。 |
 | 7   | `scheduler 0.28.0` 未列入第三方声明   | `pnpm list --prod --depth=2` 显示 `react-dom 19.3.1 └── scheduler 0.28.0`；`THIRD_PARTY_NOTICES.md:14-20` 表内无此项                                | 在依赖表加一行：scheduler 0.28.0，MIT，Copyright (c) Meta Platforms, Inc. and affiliates。                                                                   |
 | 8   | README 版本/测试数字漂移              | `README.md:16`、`:22` 写 `gpt-sovits-reader-0.1.0-chrome.zip`，实际 `package.json:3` 为 `0.1.1`；`README.md:89` 写「28 文件 142 项」，实测 29 / 156 | 两处文件名改为 `0.1.1`；第 89 行改为「29 个文件 156 项」。                                                                                                   |
