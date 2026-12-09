@@ -67,7 +67,7 @@
 
 ## 2. 环境要求
 
-- Node.js >= 20（本机实测 Node 24）
+- Node.js >= 26（本机与 CI 均实测 Node 26；pdfjs-dist 6 在 Node 22/24 下缺少 `Promise.try` 与 `Uint8Array.prototype.toHex`，PDF 单元测试会超时）
 - pnpm 10
 - Chrome / Chromium（支持 MV3、Offscreen Document、Popup 与扩展设置页）
 - 本机 GPT-SoVITS Fabric，已启动并开启 OpenAI 兼容接口
