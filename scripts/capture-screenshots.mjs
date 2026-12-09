@@ -14,7 +14,15 @@
 
 import { chromium } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -300,8 +308,11 @@ async function shoot(page, name) {
 
 async function main() {
   const skipBuild = process.argv.includes("--skip-build");
-  rmSync(OUT_DIR, { recursive: true, force: true });
+  // 只清 PNG，保留同目录的 README.md（说明文档随截图一起入库）。
   mkdirSync(OUT_DIR, { recursive: true });
+  for (const entry of readdirSync(OUT_DIR)) {
+    if (entry.endsWith(".png")) rmSync(resolve(OUT_DIR, entry), { force: true });
+  }
 
   await prepareExtension({ skipBuild });
   const mock = await ensureMockTts();
