@@ -37,7 +37,7 @@
 
 | 字段 | 类型 | 来源 | 必填 | 对 `createCacheKey` 的影响 |
 |---|---|---|---|---|
-| `sourceType` | `"pdf" | "epub"`（扩展 `SourceType`） | importer 格式判定 | Article 必填；历史数据保留原三值，不新增必填字段 | 无；不传给现有三参函数 |
+| `sourceType` | `"pdf" \| "epub"`（扩展 `SourceType`） | importer 格式判定 | Article 必填；历史数据保留原三值，不新增必填字段 | 无；不传给现有三参函数 |
 | `sourceUrl` | `string?` | 网络 URL（如可取得）；本地文件使用内容身份，不伪造可访问 URL | 否 | 无 |
 | `title` / `pageTitle` | `string` / `string?` | PDF metadata / EPUB package title；缺失时用文件名 | `title` 必填 | 无 |
 | `contentHash` | `string` | 规范化提取全文的内容摘要 | 是 | 无；是内容身份，不是音频内容维度；本地文件去重需新增查询（见 D2） |
