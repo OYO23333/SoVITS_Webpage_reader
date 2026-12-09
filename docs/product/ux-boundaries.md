@@ -76,22 +76,22 @@
 
 用 `audioCacheMeta` 统计字节数，不把所有音频 Blob 读进内存。R1 说明现有统计只读轻量表（`docs/product/tech-boundaries.md:256-262`）。
 
-**缓存模型（已选定）：** 不新增 `articleCacheRefs` 表。文档维度用现有 `synthesisJobs`（含 `articleId`、`segmentId`、`cacheKey`）按 `cacheKey` 关联 `audioCacheMeta` 聚合，汇总时按 `cacheKey` 去重；`audioCacheMeta` 保持 `cacheKey`、`byteSize`、`lastUsedAt` 三字段，不升 schema v4。旧缓存若找不到对应 job，显示“未关联文档”，不猜测归属。
+**缓存模型（已选定）：** 不新增 `articleCacheRefs` 表。文档维度用现有 `synthesisJobs`（含 `articleId`、`segmentId`、`cacheKey`）按 `cacheKey` 关联 `audioCacheMeta` 聚合，汇总时按 `cacheKey` 去重；`audioCacheMeta` 保持 `cacheKey`、`byteSize`、`lastUsedAt` 三字段；缓存面板不新增表、不改这三字段，因此**不额外升 Dexie version**。注意 T-14 的 `version(4)` 是给 `articles` 加 `[sourceType+contentHash]` 复合索引，与缓存面板无关，两者不要混为一谈。旧缓存若找不到对应 job，显示“未关联文档”，不猜测归属。
 
 **音色维度：决策待定。** `audioCacheMeta` 与 `synthesisJobs` 都没有 preset id，无法可靠分组；在 schema 补上关联前，v0.3 缓存面板不承诺音色分组，也不显示音色字段。
 
 **列表字段：**
 
-| 字段     | 展示定义                                                   | 空值/边界                                                    |
-| -------- | ---------------------------------------------------------- | ------------------------------------------------------------ |
-| 文档     | 文章标题；副标题显示来源 URL 或“本地文件”及章节/来源标识。 | 已删除文章对应记录显示“已删除的文档”，允许单独清除孤儿缓存。 |
-| 占用     | 此文档关联的 `byteSize` 合计，显示 MiB 与比例条。          | 无记录显示 `0 MiB`；不把 512 MiB 当浏览器硬配额。            |
-| 最后使用 | 该文档最近一次 `lastUsedAt`，按本地时区展示。              | 缺字段显示“未知”，不伪造时间。                               |
-| 操作     | “清除此文档缓存”。                                         | 当前播放保护键被跳过时说明剩余项目未删除。                   |
+| 字段     | 展示定义                                                   | 空值/边界                                                                           |
+| -------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 文档     | 文章标题；副标题显示来源 URL 或“本地文件”及章节/来源标识。 | 已删除文章对应记录显示“已删除的文档”，只展示、不提供单独清除（按文档清理列 v0.4）。 |
+| 占用     | 此文档关联的 `byteSize` 合计，显示 MiB 与比例条。          | 无记录显示 `0 MiB`；不把 512 MiB 当浏览器硬配额。                                   |
+| 最后使用 | 该文档最近一次 `lastUsedAt`，按本地时区展示。              | 缺字段显示“未知”，不伪造时间。                                                      |
+| 操作     | “清除全部缓存”。                                           | 当前播放保护键被跳过时说明剩余项目未删除；v0.3 不提供按文档单独清除。               |
 
-[落点: `src/storage/db.ts`、`src/storage/repositories/cache-repository.ts`、`src/storage/repositories/article-repository.ts`、`src/core/cache/audio-cache.ts`、`src/entrypoints/workbench/`]
+[落点: `src/storage/db.ts`、`src/core/cache/audio-cache.ts`、`src/core/cache/eviction-policy.ts`、`src/storage/repositories/article-repository.ts`、`src/storage/repositories/segment-repository.ts`、`src/entrypoints/workbench/`]
 
-初版聚合只按文章分组；不承诺精确站点配额，也不从标题推断隐私敏感分类。文档列表筛选只在本地运行，删除操作通过缓存仓储执行并在事务完成后刷新统计。
+初版聚合只按文章分组；不承诺精确站点配额，也不从标题推断隐私敏感分类。文档列表筛选只在本地运行；v0.3 的删除操作是全量清理，经 `audio-cache.ts` 的现有接口执行并在事务完成后刷新统计。
 
 ### B3. 缓存设置页信息架构
 
