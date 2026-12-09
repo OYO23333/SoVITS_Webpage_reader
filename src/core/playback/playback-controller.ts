@@ -617,7 +617,7 @@ export class PlaybackController extends PlaybackRuntimeState {
   }
 
   async control(
-    action: "pause" | "resume" | "stop" | "next" | "previous" | "seek",
+    action: "pause" | "resume" | "stop" | "next" | "previous" | "seek" | "jump",
     ordinal?: number,
   ): Promise<void> {
     if (action === "stop") this.startSequence++;
@@ -650,6 +650,30 @@ export class PlaybackController extends PlaybackRuntimeState {
       } else {
         return;
       }
+    } else if (action === "jump") {
+      if (
+        this.status !== "paused" ||
+        ordinal === undefined ||
+        !this.articleId ||
+        ordinal < 0 ||
+        ordinal >= this.segments.length
+      ) {
+        return;
+      }
+      this.ordinal = ordinal;
+      this.segmentOffsetMs = 0;
+      this.activeCacheKey = undefined;
+      this.activeOrdinal = -1;
+      if (this.runningSessionId === this.sessionId) this.pendingOrdinal = ordinal;
+      const segment = this.segments[ordinal];
+      await updatePlaybackState(this.articleId, {
+        currentOrdinal: ordinal,
+        ...(segment ? { currentSegmentId: segment.id } : {}),
+        segmentOffsetMs: 0,
+        status: "paused",
+      });
+      this.publish();
+      return;
     } else if (action === "stop") {
       this.playRequestSequence++;
       releaseSessionCacheKeys(this.sessionId);

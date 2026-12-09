@@ -5,6 +5,7 @@ import { test, expect } from "./fixtures";
 import {
   createArticle,
   seedProviderConfig,
+  sendExtensionMessage,
   startPlayback,
   waitForPlaybackStatus,
   waitForSpeechRequestsToSettle,
@@ -77,6 +78,36 @@ test.describe("v0.2.0 PDF 与冷启动", () => {
     await workbench.waitForTimeout(1_000);
     expect(await waitForSpeechRequestsToSettle(workbench, mockState)).toBe(baseline);
     await expect(workbench.getByTestId("playback-status")).not.toContainText("播放中");
+  });
+
+  test("暂停后跳页再继续，从目标页开始且高亮不回跳", async ({ workbench }) => {
+    await seedProviderConfig(workbench);
+    await importPdfFixture(workbench);
+
+    await workbench.getByTestId("workbench-start").click();
+    await waitForPlaybackStatus(workbench, ["playing"]);
+    await workbench.getByTestId("player-toggle").click();
+    await waitForPlaybackStatus(workbench, ["paused"]);
+
+    await workbench.getByTestId("pdf-page-input").fill("2");
+    await workbench.getByTestId("pdf-page-jump").click();
+    const pageTwoFirst = workbench
+      .locator('[data-testid="segment-item"][data-page="2"]')
+      .first();
+    await expect(pageTwoFirst).toHaveClass(/active/);
+    const targetOrdinal = Number(await pageTwoFirst.getAttribute("data-ordinal"));
+
+    await workbench.getByTestId("player-toggle").click();
+    // 继续必须从跳转后的页开始；旧实现会回到暂停时的 ordinal，高亮闪回第 1 页。
+    await expect
+      .poll(
+        async () =>
+          (await sendExtensionMessage<{ currentOrdinal: number }>(workbench, "playback/get"))
+            .currentOrdinal,
+      )
+      .toBeGreaterThanOrEqual(targetOrdinal);
+    await expect(activeSegment(workbench)).toHaveAttribute("data-page", "2");
+    await expect(activeSegment(workbench)).not.toHaveAttribute("data-page", "1");
   });
 
   test("终止 SW 后从 UI 继续，必须真实播放或给出明确错误", async ({ context, workbench }) => {

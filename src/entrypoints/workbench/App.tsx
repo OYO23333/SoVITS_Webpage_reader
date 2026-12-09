@@ -195,6 +195,15 @@ export default function App() {
           ...(tabId !== undefined ? { tabId } : {}),
         });
       });
+    } else if (
+      articleId &&
+      progress.articleId === articleId &&
+      progress.status === "paused"
+    ) {
+      setSelectedOrdinal(undefined);
+      void sendMessage("playback/control", { action: "jump", ordinal }).catch((cause) =>
+        setError(toUserMessage(cause)),
+      );
     } else {
       setSelectedOrdinal(ordinal);
     }

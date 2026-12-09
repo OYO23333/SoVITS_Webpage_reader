@@ -27,7 +27,7 @@ export type MessageMap = {
   };
   "playback/control": {
     request: {
-      action: "pause" | "resume" | "stop" | "next" | "previous" | "seek";
+      action: "pause" | "resume" | "stop" | "next" | "previous" | "seek" | "jump";
       ordinal?: number;
     };
     response: void;
