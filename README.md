@@ -3,6 +3,8 @@
 网页正文阅读器 + GPT-SoVITS 语音适配器 + 分句后台播放器。Chrome Manifest V3 / WXT / React / TypeScript / Dexie。
 
 > 📣 面向用户的项目介绍与宣传页见 [`docs/overview.md`](docs/overview.md)。本文是开发手册；只想装上用的读者看下面的「安装（使用者）」一节。
+>
+> 🔒 隐私政策：[在线版](https://oyo23333.github.io/SoVITS_Webpage_reader/privacy.html) ｜ [PRIVACY.md](PRIVACY.md)
 
 ## 安装（使用者）
 
