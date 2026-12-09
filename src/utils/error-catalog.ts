@@ -26,6 +26,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   UNVERIFIED_AUDIO_FORMAT: "当前只支持 WAV 音频。请在 GPT-SoVITS 中启用 WAV 输出后重试。",
   AUDIO_TOO_LARGE: "音频响应超过 64 MB，已停止读取。请检查服务是否返回了错误内容。",
   AUDIO_CACHE_MISS: "音频缓存已失效，请重新播放当前句。",
+  OFFSCREEN_UNAVAILABLE: "后台播放器未能启动，请点击“继续”重试。",
   OFFSCREEN_TIMEOUT: "后台播放器未能加载当前句。请点击“终止”，再点击“开始朗读”重试。",
   OFFSCREEN_UNSUPPORTED: "当前浏览器版本过低，无法创建后台播放器。请升级到 Chrome 119 或更高版本。",
   PLAYBACK_NOT_APPLIED: "后台播放器未能加载当前句。请点击“终止”，再点击“开始朗读”重试。",
