@@ -10,9 +10,10 @@ import { ProgressBar } from "@/components/player/ProgressBar";
 import { STATUS_LABELS } from "@/components/player/PlaybackStatus";
 import OptionsPanel from "@/components/provider/OptionsPanel";
 import { extractPdfArticle, isPdfBinary } from "@/core/extraction/extract-article";
+import { findOrdinalForPage } from "@/core/extraction/pdf/page-navigation";
 import { AppError } from "@/utils/errors";
 import { toUserMessage } from "@/utils/error-messages";
-import type { ArticleSegment, SourceType } from "@/types/article";
+import type { ArticleSegment, PageOffset, SourceType } from "@/types/article";
 import type { ArticleHistoryItem, SegmentHistoryItem } from "@/types/history";
 import "./workbench.css";
 
@@ -30,6 +31,10 @@ export default function App() {
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceType, setSourceType] = useState<SourceType>("manual");
   const [segments, setSegments] = useState<ArticleSegment[]>([]);
+  const [pageOffsets, setPageOffsets] = useState<PageOffset[]>([]);
+  const [pageInput, setPageInput] = useState("");
+  const [selectedOrdinal, setSelectedOrdinal] = useState<number | undefined>(undefined);
+  const [scrollOrdinal, setScrollOrdinal] = useState<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [busyHint, setBusyHint] = useState("");
   const [notice, setNotice] = useState("");
@@ -55,6 +60,10 @@ export default function App() {
     setSourceUrl(saved.article.sourceUrl ?? "");
     setSourceType(saved.article.sourceType);
     setSegments(saved.segments);
+    setPageOffsets(saved.article.pageOffsets ?? []);
+    setSelectedOrdinal(undefined);
+    setScrollOrdinal(undefined);
+    setPageInput("");
     if (requestedArticleId.current && requestedArticleId.current !== id) setTabId(undefined);
   }, []);
 
@@ -94,6 +103,7 @@ export default function App() {
       text,
       sourceType,
       ...(sourceUrl ? { sourceUrl } : {}),
+      ...(pageOffsets.length > 0 ? { pageOffsets } : {}),
     });
     setArticleId(result.articleId);
     await loadArticle(result.articleId);
@@ -118,6 +128,7 @@ export default function App() {
       title: extracted.title,
       text: extracted.rawText,
       sourceType: "pdf",
+      ...(extracted.pageOffsets ? { pageOffsets: extracted.pageOffsets } : {}),
       extractionMeta: extracted.extractionMeta,
     });
     await loadArticle(created.articleId);
@@ -160,6 +171,41 @@ export default function App() {
       });
     });
   }
+
+  function jumpToPage(): void {
+    const pageNumber = Number(pageInput);
+    const ordinal = findOrdinalForPage(segments, pageOffsets, pageNumber);
+    if (ordinal === undefined) {
+      setError(`第 ${pageInput || "?"} 页没有可朗读的分句，请输入 1–${pageOffsets.length}。`);
+      return;
+    }
+    setError("");
+    setScrollOrdinal(ordinal);
+    // 正在播放时沿用播放起点，暂停/未播放时只移动本地高亮，不启动音频。
+    if (articleId && (progress.status === "playing" || progress.status === "loading")) {
+      void withBusy(async () => {
+        await sendMessage("playback/start", {
+          articleId,
+          startOrdinal: ordinal,
+          ...(tabId !== undefined ? { tabId } : {}),
+        });
+      });
+    } else {
+      setSelectedOrdinal(ordinal);
+    }
+  }
+
+  // 播放中由进度驱动高亮；暂停或未播放时，允许“跳到第 N 页”只移动本地高亮。
+  const playbackActive =
+    articleId !== "" &&
+    progress.articleId === articleId &&
+    (progress.status === "playing" || progress.status === "loading");
+  const displayOrdinal = playbackActive
+    ? progress.currentOrdinal
+    : (selectedOrdinal ??
+      (progress.articleId === articleId && articleId ? progress.currentOrdinal : 0));
+  const displayPage = segments.find((segment) => segment.ordinal === displayOrdinal)?.sourceLocator
+    ?.pageIndex;
 
   return (
     <main className="workbench">
@@ -239,6 +285,9 @@ export default function App() {
                   setTitle("");
                   setText("");
                   setSegments([]);
+                  setPageOffsets([]);
+                  setSelectedOrdinal(undefined);
+                  setScrollOrdinal(undefined);
                   setSourceUrl("");
                   setSourceType("manual");
                   setTabId(undefined);
@@ -268,6 +317,11 @@ export default function App() {
                   ? `第 ${progress.currentOrdinal + 1} / ${progress.totalSegments} 句`
                   : "尚未开始"}
               </span>
+              {sourceType === "pdf" && displayPage !== undefined && pageOffsets.length > 0 && (
+                <span data-testid="pdf-page-progress">
+                  第 {displayPage} / {pageOffsets.length} 页
+                </span>
+              )}
             </div>
             <ProgressBar
               current={progress.currentOrdinal}
@@ -285,21 +339,54 @@ export default function App() {
                     setTitle(value);
                     setArticleId("");
                     setSegments([]);
+                    setPageOffsets([]);
+                    setSelectedOrdinal(undefined);
+                    setScrollOrdinal(undefined);
                     setTabId(undefined);
                   }}
                   onTextChange={(value) => {
                     setText(value);
                     setArticleId("");
                     setSegments([]);
+                    setPageOffsets([]);
+                    setSelectedOrdinal(undefined);
+                    setScrollOrdinal(undefined);
                     setTabId(undefined);
                     setSourceType("manual");
                   }}
                 />
               </section>
               <section className="workbench__card">
+                {sourceType === "pdf" && pageOffsets.length > 0 && (
+                  <div className="workbench__page-nav">
+                    <label htmlFor="pdf-page-input">跳到第</label>
+                    <input
+                      id="pdf-page-input"
+                      data-testid="pdf-page-input"
+                      type="number"
+                      min={1}
+                      max={pageOffsets.length}
+                      value={pageInput}
+                      onChange={(event) => setPageInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") jumpToPage();
+                      }}
+                    />
+                    <span>页 / 共 {pageOffsets.length} 页</span>
+                    <button
+                      type="button"
+                      data-testid="pdf-page-jump"
+                      disabled={!articleId}
+                      onClick={jumpToPage}
+                    >
+                      跳转
+                    </button>
+                  </div>
+                )}
                 <SegmentList
                   segments={segments}
-                  currentOrdinal={progress.currentOrdinal}
+                  currentOrdinal={displayOrdinal}
+                  {...(scrollOrdinal === undefined ? {} : { scrollOrdinal })}
                   onSeek={(ordinal) => {
                     if (!articleId) return;
                     void withBusy(async () => {

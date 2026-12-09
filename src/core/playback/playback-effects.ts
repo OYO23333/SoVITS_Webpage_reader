@@ -125,6 +125,9 @@ export class PlaybackEffects {
             articleId: state.articleId,
             segmentId: segment.id,
             playbackSessionId: sessionId,
+            ...(segment.sourceLocator?.pageIndex === undefined
+              ? {}
+              : { pageIndex: segment.sourceLocator.pageIndex }),
           }),
         );
         tracker.finishSynthesis(index, true, sessionId);

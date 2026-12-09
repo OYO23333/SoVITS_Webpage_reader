@@ -323,7 +323,14 @@ export class PlaybackController extends PlaybackRuntimeState {
               segment.normalizedText,
               signal,
               { providerId: provider.id, voicePresetId: preset.id },
-              { articleId, segmentId: segment.id, playbackSessionId: sessionId },
+              {
+                articleId,
+                segmentId: segment.id,
+                playbackSessionId: sessionId,
+                ...(segment.sourceLocator?.pageIndex === undefined
+                  ? {}
+                  : { pageIndex: segment.sourceLocator.pageIndex }),
+              },
             );
           });
           this.finishSynthesis(ordinal, true, sessionId);

@@ -128,17 +128,14 @@ export async function extractPdfArticle(
     throw error;
   }
 
-  const rawText = result.pages
-    .map((page) => page.text)
-    .filter(Boolean)
-    .join("\n\n");
   const title = result.metadata.title || titleFromFileName(options.fileName) || "PDF 文档";
   return {
     title,
     ...(result.metadata.author ? { author: result.metadata.author } : {}),
-    rawText,
-    paragraphs: rawText
-      ? rawText
+    rawText: result.text,
+    pageOffsets: result.pageOffsets,
+    paragraphs: result.text
+      ? result.text
           .split(/\n{2,}/u)
           .map((paragraph) => paragraph.trim())
           .filter(Boolean)

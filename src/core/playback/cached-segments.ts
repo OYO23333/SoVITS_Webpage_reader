@@ -23,7 +23,12 @@ export async function scanCachedSegments(
     const batch = segments.slice(start, start + SCAN_CONCURRENCY);
     const hits = await Promise.all(
       batch.map(async (segment) => {
-        const { cacheKey } = await createCacheKey(provider, preset, segment.normalizedText);
+        const { cacheKey } = await createCacheKey(
+          provider,
+          preset,
+          segment.normalizedText,
+          segment.sourceLocator?.pageIndex,
+        );
         return (await hasCachedAudio(cacheKey)) ? segment.ordinal : -1;
       }),
     );
