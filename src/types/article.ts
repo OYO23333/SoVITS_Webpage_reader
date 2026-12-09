@@ -1,4 +1,4 @@
-export type SourceType = "page" | "selection" | "manual";
+export type SourceType = "page" | "selection" | "manual" | "pdf";
 
 export interface TextQuote {
   prefix: string;
@@ -53,6 +53,7 @@ export interface ExtractedArticle {
   language?: string;
   rawText: string;
   paragraphs: string[];
+  extractionMeta?: Record<string, unknown>;
 }
 
 export interface ArticleInput {
@@ -62,4 +63,5 @@ export interface ArticleInput {
   sourceUrl?: string;
   author?: string;
   language?: string;
+  extractionMeta?: Record<string, unknown>;
 }

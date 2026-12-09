@@ -12,6 +12,11 @@ export interface PdfFixturePage {
   blank?: boolean;
 }
 
+export interface PdfFixtureInfo {
+  title?: string;
+  author?: string;
+}
+
 function escapePdfText(text: string): string {
   return text.replace(/\\/gu, "\\\\").replace(/\(/gu, "\\(").replace(/\)/gu, "\\)");
 }
@@ -27,7 +32,7 @@ function contentForPage(page: PdfFixturePage): string {
   return `${blocks.join("\n")}\n`;
 }
 
-export function buildPdf(pages: PdfFixturePage[]): Uint8Array {
+export function buildPdf(pages: PdfFixturePage[], info: PdfFixtureInfo = {}): Uint8Array {
   const pageSpecs = pages.length > 0 ? pages : [{ blank: true }];
 
   // 对象编号：1 Catalog、2 Pages、3 Font、之后每页 Page + Contents。
@@ -47,6 +52,12 @@ export function buildPdf(pages: PdfFixturePage[]): Uint8Array {
     objects[contentObject - 1] = `<< /Length ${content.length} >>\nstream\n${content}endstream`;
   });
 
+  const infoFields: string[] = [];
+  if (info.title !== undefined) infoFields.push(`/Title (${escapePdfText(info.title)})`);
+  if (info.author !== undefined) infoFields.push(`/Author (${escapePdfText(info.author)})`);
+  const infoObject = infoFields.length > 0 ? objects.length + 1 : undefined;
+  if (infoObject !== undefined) objects.push(`<< ${infoFields.join(" ")} >>`);
+
   const header = "%PDF-1.4\n";
   const offsets: number[] = [];
   let body = "";
@@ -63,8 +74,9 @@ export function buildPdf(pages: PdfFixturePage[]): Uint8Array {
   for (const offset of offsets) {
     xref += `${String(offset).padStart(10, "0")} 00000 n \n`;
   }
+  const infoRef = infoObject !== undefined ? ` /Info ${infoObject} 0 R` : "";
   const trailer =
-    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n` +
+    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R${infoRef} >>\n` +
     `startxref\n${xrefOffset}\n%%EOF\n`;
 
   return new TextEncoder().encode(header + body + xref + trailer);

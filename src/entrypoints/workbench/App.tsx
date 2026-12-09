@@ -9,10 +9,15 @@ import { PlayerControls } from "@/components/player/PlayerControls";
 import { ProgressBar } from "@/components/player/ProgressBar";
 import { STATUS_LABELS } from "@/components/player/PlaybackStatus";
 import OptionsPanel from "@/components/provider/OptionsPanel";
+import { extractPdfArticle, isPdfBinary } from "@/core/extraction/extract-article";
+import { AppError } from "@/utils/errors";
 import { toUserMessage } from "@/utils/error-messages";
-import type { ArticleSegment } from "@/types/article";
+import type { ArticleSegment, SourceType } from "@/types/article";
 import type { ArticleHistoryItem, SegmentHistoryItem } from "@/types/history";
 import "./workbench.css";
+
+/** 超过这个大小直接拒绝：解析会占用大量内存，且没有可用的进度回显。 */
+const MAX_PDF_BYTES = 50 * 1024 * 1024;
 
 export default function App() {
   const [title, setTitle] = useState("");
@@ -23,11 +28,14 @@ export default function App() {
     Number.isInteger(initialTabId) && initialTabId > 0 ? initialTabId : undefined,
   );
   const [sourceUrl, setSourceUrl] = useState("");
-  const [sourceType, setSourceType] = useState<"page" | "selection" | "manual">("manual");
+  const [sourceType, setSourceType] = useState<SourceType>("manual");
   const [segments, setSegments] = useState<ArticleSegment[]>([]);
   const [busy, setBusy] = useState(false);
+  const [busyHint, setBusyHint] = useState("");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const busyRef = useRef(false);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
   const requestedArticleId = useRef(new URLSearchParams(location.search).get("articleId"));
   const progress = usePlaybackProgress((message) => setError(message));
   const { tab, setTab } = useReaderStore();
@@ -61,11 +69,13 @@ export default function App() {
     ).catch((cause) => setError(toUserMessage(cause)));
   }, [loadArticle]);
 
-  async function withBusy(task: () => Promise<void>): Promise<void> {
+  async function withBusy(task: () => Promise<void>, hint = "正在处理，请稍候…"): Promise<void> {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    setBusyHint(hint);
     setError("");
+    setNotice("");
     try {
       await task();
     } catch (cause) {
@@ -73,6 +83,7 @@ export default function App() {
     } finally {
       busyRef.current = false;
       setBusy(false);
+      setBusyHint("");
     }
   }
 
@@ -87,6 +98,30 @@ export default function App() {
     setArticleId(result.articleId);
     await loadArticle(result.articleId);
     return result.articleId;
+  }
+
+  async function importPdf(file: File): Promise<void> {
+    if (file.size > MAX_PDF_BYTES) {
+      throw new AppError("PDF_TOO_LARGE", `PDF 大小为 ${(file.size / 1024 / 1024).toFixed(1)} MB`);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!isPdfBinary(bytes, file.name)) {
+      throw new AppError("PDF_NOT_PDF", `文件 ${file.name} 不是 PDF`);
+    }
+    const extracted = await extractPdfArticle(bytes, { fileName: file.name });
+    if (extracted.extractionMeta.emptyTextLayer === true) {
+      // 扫描件没有文本层：保留当前文章不动，只提示用户，不保存空文章。
+      setNotice("这个 PDF 没有文本层，可能是扫描件；暂不支持 OCR。");
+      return;
+    }
+    const created = await sendMessage("article/create", {
+      title: extracted.title,
+      text: extracted.rawText,
+      sourceType: "pdf",
+      extractionMeta: extracted.extractionMeta,
+    });
+    await loadArticle(created.articleId);
+    setNotice(`已导入《${extracted.title}》，可以开始朗读了。`);
   }
 
   function start(): void {
@@ -177,6 +212,27 @@ export default function App() {
                 保存正文
               </button>
               <button
+                data-testid="workbench-import-pdf"
+                disabled={busy}
+                onClick={() => pdfInputRef.current?.click()}
+              >
+                导入 PDF
+              </button>
+              <input
+                ref={pdfInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                data-testid="workbench-pdf-input"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  // 清空 value，允许连续导入同一个文件。
+                  event.target.value = "";
+                  if (!file) return;
+                  void withBusy(() => importPdf(file), "正在解析 PDF，文件较大时可能需要几十秒…");
+                }}
+              />
+              <button
                 data-testid="workbench-new"
                 onClick={() => {
                   setArticleId("");
@@ -191,6 +247,16 @@ export default function App() {
                 新建正文
               </button>
             </div>
+            {busyHint && (
+              <p className="workbench__busy" data-testid="workbench-busy" role="status">
+                {busyHint}
+              </p>
+            )}
+            {notice && (
+              <p className="workbench__notice" data-testid="workbench-notice" role="status">
+                {notice}
+              </p>
+            )}
             <div className="workbench__status" data-testid="playback-status">
               <span>
                 {progress.status === "paused" && progress.synthesisActive

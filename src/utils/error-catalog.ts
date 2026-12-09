@@ -36,6 +36,14 @@ export const ERROR_MESSAGES: Record<string, string> = {
   HTTP_403: "GPT-SoVITS 拒绝访问。请检查服务是否开启了 Token 或访问控制。",
   HTTP_404: "接口路径不存在。Fabric 需要开启 OpenAI 兼容接口，地址填写到 /v1 为止。",
   HTTP_429: "请求过于频繁，GPT-SoVITS 已限流。请稍后重试或降低预取数量。",
+  PDF_EMPTY_INPUT: "这个 PDF 是空文件，没有可提取的内容。",
+  PDF_INVALID_INPUT: "无法读取这个文件，请重新选择 PDF。",
+  PDF_INVALID_PDF: "无法解析这个 PDF：文件可能已损坏，或并不是 PDF。",
+  PDF_PASSWORD_PROTECTED: "这个 PDF 有密码保护，暂不支持导入。请先解除密码后重试。",
+  PDF_WORKER_UNAVAILABLE: "PDF 解析组件没有加载成功。请重新加载扩展后再试。",
+  PDF_EXTRACTION_FAILED: "PDF 解析失败，请确认文件完整后重试。",
+  PDF_TOO_LARGE: "PDF 超过 50 MB，暂不支持导入。请压缩或拆分后再试。",
+  PDF_NOT_PDF: "选择的文件不是 PDF，请选择 .pdf 文件。",
 };
 
 /** 前缀级兜底：具体错误码优先，命中前缀时再用模板生成提示。 */

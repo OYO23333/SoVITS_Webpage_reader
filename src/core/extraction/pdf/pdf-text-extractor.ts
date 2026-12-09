@@ -38,9 +38,16 @@ export interface PdfExtractionMeta {
   emptyTextLayer: boolean;
 }
 
+export interface PdfDocumentMetadata {
+  title?: string;
+  author?: string;
+}
+
 export interface PdfExtractionResult {
   pages: PdfPageText[];
   text: string;
+  /** PDF Info 字典里的标题/作者；缺失或解析失败时为空对象，不影响正文提取。 */
+  metadata: PdfDocumentMetadata;
   extractionMeta: PdfExtractionMeta;
 }
 
@@ -367,6 +374,18 @@ export async function extractPdfText(
     throw mapLoadError(error, pdfjs);
   }
 
+  const metadata: PdfDocumentMetadata = {};
+  try {
+    const { info } = await document.getMetadata();
+    const raw = info as unknown as Record<string, unknown> | null | undefined;
+    const title = typeof raw?.Title === "string" ? raw.Title.trim() : "";
+    const author = typeof raw?.Author === "string" ? raw.Author.trim() : "";
+    if (title) metadata.title = title;
+    if (author) metadata.author = author;
+  } catch {
+    // 元数据是可选的：没有 Info 字典或编码异常都不应让正文提取失败。
+  }
+
   const pageCount = document.numPages;
   const pages: PdfPageText[] = [];
   try {
@@ -397,6 +416,7 @@ export async function extractPdfText(
   return {
     pages,
     text,
+    metadata,
     extractionMeta: {
       format: "pdf",
       pageCount,
