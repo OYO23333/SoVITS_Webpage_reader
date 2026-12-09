@@ -71,7 +71,7 @@
 
 **D1：一份文件一个 Article，ordinal 全文连续。**不按章/页建多个 Article。现有 `PlaybackController.start()` 每次都先停止旧会话再建新会话（`src/core/playback/playback-controller.ts:210-219`），跨 Article 无法自然续播；全文单 Article 是零控制器改动的路径。[落点: PDF/EPUB adapter 输出一个 Article]
 
-**D2：本地文件去重新增按内容指纹查询，不伪造 `sourceUrl`。**现有去重只在 `sourceUrl` 存在时按 `[sourceUrl+contentHash]` 查询（`src/services/article-service.ts:14-17`）；本地文件没有真实 URL。首选在 `articles` 增加 `[contentHash+sourceType]` 或 `fileFingerprint` 索引并加 repository 查询，需升 Dexie schema 版本；不把 `local-file:<hash>` 塞进 `sourceUrl`，否则会经历史映射回填成可编辑来源。[落点: `src/storage/db.ts` 索引、`src/services/article-service.ts`；替代方案需在历史映射层过滤]
+**D2：本地文件去重新增按内容指纹查询，不伪造 `sourceUrl`。**现有去重只在 `sourceUrl` 存在时按 `[sourceUrl+contentHash]` 查询（`src/services/article-service.ts:14-17`）；本地文件没有真实 URL。首选在 `articles` 增加 `[sourceType+contentHash]` 或 `fileFingerprint` 索引并加 repository 查询，需升 Dexie schema 版本；不把 `local-file:<hash>` 塞进 `sourceUrl`，否则会经历史映射回填成可编辑来源。[落点: `src/storage/db.ts` 索引、`src/services/article-service.ts`；替代方案需在历史映射层过滤]
 
 **D3：PDF 视觉换行在 adapter 内拼回段落。**现有分段器把单换行当段落分隔（`src/core/segmentation/segment-text.ts:22`），短片段又限定同 `paragraphIndex` 合并（`:84-99`）。PDF adapter 必须先把同一文本块的硬换行拼成段落再交给 `createSegments`；不改 `PARAGRAPH_SEPARATOR`，避免影响网页提取并被迫升 `SEGMENTER_VERSION`。[落点: 新增 PDF adapter 的行合并步骤]
 
