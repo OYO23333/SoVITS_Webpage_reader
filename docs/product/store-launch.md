@@ -308,6 +308,7 @@
 
 - 唯一版本源：`package.json:3`（当前 0.1.1）；`wxt.config.ts:26-27` 明确不在 manifest 写死版本。
 - README 漂移修正点：`README.md:16`、`README.md:22` 的 `0.1.0` 改为与 Release 资产一致的 `0.1.1`（或改为 `<version>` 占位并由发布脚本替换）；`README.md:89` 的“28 文件 142 项”改为 29/156。[动作: 发布前 grep `0.1.0` 与 `142`]
+  - **2026-12-09 状态**：README 的测试数已随 v0.2 W1 同步为 **30 文件 176 项**（`README.md:101`），不再是本条写的 29/156；版本号 `0.1.0` 字样仍在安装步骤的文件名里，发布 0.2.0 时按本条规则一并替换。
 - 发布前顺序：`pnpm compile && pnpm test && pnpm lint && pnpm format:check && pnpm build && pnpm release:package`；任一失败不提交商店。[落点: `docs/testing-and-release.md`]
 
 ### 9.3 回滚

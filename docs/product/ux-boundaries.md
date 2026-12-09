@@ -10,7 +10,7 @@
 
 ### A1. 技术边界转成可见行为
 
-技术事实是：当前运行时代码三处调用 `chrome.offscreen.hasDocument()`，R1 记录其最低版本为 Chrome 150；`chrome.runtime.getContexts()` 可从 116 起用于精确查询 Offscreen Document。v0.2 的目标下限是 **Chrome 119**：`getContexts` 本身 116 就有，但 PDF.js `6.5.438` 依赖 `Promise.withResolvers`（Chrome 119+），运行时最低版本由它决定。**Chrome 116 已明确放弃**，不作为兼容或验收目标（R1 `docs/product/tech-boundaries.md:16-38,40-48`）。
+技术事实是：0.1.1 的运行时代码三处调用 `chrome.offscreen.hasDocument()`，R1 记录其最低版本为 Chrome 150；v0.2 W1（commit `fa67c2d`）已统一改为 `chrome.runtime.getContexts()`（116+），`manifest.minimum_chrome_version` 同步下调为 `"119"`。下限取 **Chrome 119** 而非 116：`getContexts` 本身 116 就有，但 PDF.js `6.5.438` 依赖 `Promise.withResolvers`（Chrome 119+），运行时最低版本由它决定。**Chrome 116 已明确放弃**，不作为兼容或验收目标（R1 `docs/product/tech-boundaries.md:16-38,40-48`）。
 
 | Chrome 版本 | 实际行为                                                                     | 用户看到                                                                                   | 用户不看到                                                                        |
 | ----------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |

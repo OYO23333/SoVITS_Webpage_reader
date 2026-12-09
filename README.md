@@ -8,7 +8,7 @@
 
 **前置条件**
 
-1. Chrome 或 Edge **150 及以上**（扩展调用 `chrome.offscreen.hasDocument()`，低于 150 会在播放/试听时报错）。
+1. Chrome 或 Edge **119 及以上**（Offscreen 存在性探测用 `chrome.runtime.getContexts()`，Chrome 116+ 提供；实际下限 119 由 PDF.js `6.5.438` 依赖的 `Promise.withResolvers` 决定，低于 119 在 PDF.js 初始化时会报错）。
 2. 本机跑着 GPT-SoVITS Fabric，默认监听 `http://127.0.0.1:9881/v1`。扩展**不内置任何声音模型**，也不代你下载。
 
 **安装步骤**
@@ -98,6 +98,6 @@ pnpm release:package  # 打包 + 校验发布物（ZIP + SHA256SUMS）
 
 - 已接入自动化测试环境：Vitest 单测 + 覆盖率、Playwright E2E、Mock TTS 服务。
 - 打包发布：`pnpm release:package` 生成 ZIP、ZIP 级 `.sha256` 与包内逐文件 `SHA256SUMS`，CI 覆盖检查、构建、E2E、打包与 Release；16/48/128 图标已接入并校验。
-- 当前单元测试 28 文件 142 项、E2E 21 项通过；覆盖率 80.86% statements/lines、78.33% branches、87.14% functions。
-- 最低浏览器版本：Chrome 150（代码依赖 `chrome.offscreen.hasDocument()`）。
+- 当前单元测试 30 文件 176 项、E2E 21 项通过；覆盖率 80.81% statements/lines、76.69% branches、88.05% functions（2026-12-09 实测）。
+- 最低浏览器版本：Chrome 119（Offscreen 探测改用 `chrome.runtime.getContexts()`，116+；下限 119 由 PDF.js `6.5.438` 的 `Promise.withResolvers` 决定）。
 - 人工验收见 `docs/manual-acceptance.md`；测试与发布见 `docs/testing-and-release.md`。

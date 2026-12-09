@@ -12,7 +12,7 @@
 
 ## 前置条件
 
-- Chrome / Edge **150+**（用到 `chrome.offscreen.hasDocument()`）
+- Chrome / Edge **119+**（Offscreen 探测用 `chrome.runtime.getContexts()`，Chrome 116+；下限 119 由 PDF.js `6.5.438` 的 `Promise.withResolvers` 决定。0.1.1 及更早版本的文档曾写 150，因当时依赖 `chrome.offscreen.hasDocument()`）
 - 本机运行 GPT-SoVITS Fabric，默认 `http://127.0.0.1:9881/v1`
 - 扩展**不内置声音模型**，需要你自备 GPU 与 Fabric
 
@@ -31,7 +31,7 @@
 - 配置保存不变量下沉到服务层，统一保证配置更新的边界与一致性。
 - 收敛 base URL 规范化实现，避免地址处理逻辑分散。
 - 消息层新增运行时载荷校验与 sender 策略；拒绝非法载荷及不允许的消息来源。
-- 本地验证基线：29 个单元测试文件、156 项用例；E2E 与发布 ZIP 回归结果以本次发布验证为准。
+- 本地验证基线：29 个单元测试文件、156 项用例（v0.1.1 发布时点）；v0.2 W1 合入后已增至 30 文件 / 176 用例。E2E 与发布 ZIP 回归结果以本次发布验证为准。
 
 ## 已知限制
 

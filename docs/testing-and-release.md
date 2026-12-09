@@ -114,7 +114,7 @@ pnpm release:package
 
 两种哈希用途不同，不能互相替代：下载者用 `.zip.sha256` 校验整个压缩包，发布流水线解压后用 `SHA256SUMS` 校验包内每个文件。在只有 ZIP 的目录里直接 `sha256sum --check SHA256SUMS` 会全部报 `FAILED open or read`。
 
-`verify-package.mjs` 会检查：版本一致、`minimum_chrome_version` 为 `150`、无开发标记、无 `host_permissions`、manifest 引用文件齐全、16/48/128 图标尺寸正确、许可文件齐全、无 source map，并生成上述两个校验和文件。
+`verify-package.mjs` 会检查：版本一致、`minimum_chrome_version` 为 `119`、无开发标记、无 `host_permissions`、manifest 引用文件齐全、16/48/128 图标尺寸正确、许可文件齐全、无 source map，并生成上述两个校验和文件。
 
 ### CI 流水线
 
@@ -174,11 +174,11 @@ Release 附件：`gpt-sovits-reader-0.1.1-chrome.zip` + `gpt-sovits-reader-0.1.1
 
 ## 覆盖率基线
 
-当前（2026-12-08 本地回归）：
+当前（2026-12-09 本地回归，v0.2 W1 commit `fa67c2d`）：
 
-- 单元测试：28 文件 142 项通过
+- 单元测试：30 文件 176 项通过（W1 前为 28/142 → 29/156 → 30/176，T-02 +5、T-04 +10、T-01 +5）
 - E2E：21 项通过
-- 覆盖率（core/providers/storage）：80.86% 语句/行、78.33% 分支、87.14% 函数
+- 覆盖率（core/providers/storage）：80.81% 语句/行、76.69% 分支、88.05% 函数
 
 覆盖率门槛设在 60/55/60（lines/branches/functions），在新增测试后逐步提高。不追求 100%，优先保证核心状态机、Provider 解析、缓存键计算的覆盖。
 

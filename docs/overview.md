@@ -9,7 +9,7 @@
 | -------- | -------------------------------------------------------------------- |
 | 名称     | GPT-SoVITS 阅读器                                                    |
 | 版本     | v0.1.0                                                               |
-| 形态     | Chrome / Edge 150+ 扩展（Manifest V3）                               |
+| 形态     | Chrome / Edge 119+ 扩展（Manifest V3）                               |
 | 技术栈   | WXT 0.19 · Vite 5 · React 19 · TypeScript strict · Zustand · Dexie 4 |
 | 语音后端 | 本机 GPT-SoVITS Fabric，OpenAI 兼容，默认 `http://127.0.0.1:9881/v1` |
 | 仓库     | https://github.com/OYO23333/SoVITS_Webpage_reader                    |
@@ -94,7 +94,7 @@ Popup 和工作台都有双进度条：
 | 浏览器自带朗读      | 零配置、系统音色、基础播控                   | 音色固定，不能用你自己的 GPT-SoVITS 角色               |
 | 商业云 TTS          | 开箱即用、音色多、跨设备                     | 正文上传第三方、按量计费；声音通常不是你自己训练的     |
 | 复制到本地 TTS 工具 | 可用自建声音                                 | 手工搬运文本；网页内的句级点读、进度、缓存用不上       |
-| 本扩展              | 网页内提取、分句点读、双进度、缓存、后台连播 | 需自部署 Fabric 和 GPU；Chrome/Edge 150+；不是开箱即用 |
+| 本扩展              | 网页内提取、分句点读、双进度、缓存、后台连播 | 需自部署 Fabric 和 GPU；Chrome/Edge 119+；不是开箱即用 |
 
 它不是「装了就能用」的云服务：你需要先跑起 GPT-SoVITS Fabric、准备角色和参考音频，合成速度取决于 GPU、模型和句长。仓库没有附带跨机器性能基准，首句延迟请以你自己的机器为准。
 
@@ -150,7 +150,7 @@ Offscreen 里有两个 `HTMLAudioElement`：文章播放器 + 独立试听播放
 ### 前置条件
 
 1. 本机已部署并启动 GPT-SoVITS Fabric，在「其他 → API 与 MCP」开启 OpenAI 兼容接口，默认监听 `http://127.0.0.1:9881/v1`。
-2. Chrome / Edge 150+。当前代码无条件调用 `chrome.offscreen.hasDocument()`，官方标注该 API 为 Chrome 150+；更早版本没有兼容分支。
+2. Chrome / Edge 119+。Offscreen 文档的存在性探测使用 `chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})`（Chrome 116+）；下限取 119 是因为 PDF.js `6.5.438` 依赖 `Promise.withResolvers`（Chrome 119+）。
 3. Node.js >= 20，pnpm 10。
 
 ### 构建扩展
@@ -228,9 +228,9 @@ A：暂未实现，见「已知限制与路线图」。
 
 A：可以，但正文会发往该地址。默认本机地址才是「正文不出本机」；远程部署请自行加鉴权、限流和网络隔离。
 
-**Q：为什么要求 Chrome 150+？**
+**Q：为什么要求 Chrome 119+？**
 
-A：当前实现无条件调用 `chrome.offscreen.hasDocument()`，官方文档标注 Chrome 150+。若要支持更早版本，需要改用 `chrome.runtime.getContexts()`（Chrome 116+）或 `clients.matchAll()` 兼容写法；当前代码没有这个分支。
+A：Offscreen 文档的存在性探测用 `chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})`（Chrome 116+），不再依赖 Chrome 150 才提供的 `chrome.offscreen.hasDocument()`。下限取 119 是 PDF.js `6.5.438` 用了 `Promise.withResolvers`（Chrome 119+）。早期版本曾把下限写成 Chrome 150，随 `runtime.getContexts()` 改造已下调。
 
 **Q：旧 `api_v2` 能用吗？**
 
@@ -268,8 +268,8 @@ A：当前是 v0.1.0，未提交 Chrome Web Store，需开发者模式加载；�
 
 ### 自动化
 
-- **单元测试**：2026-12-08 本地 `pnpm test` 通过 28 个文件 / 142 项。
-- **覆盖率**：`pnpm test:coverage` 当前 80.86% lines/statements、78.33% branches、87.14% functions。统计范围只含 `src/core`、`src/providers`、`src/storage`（排除 `*.d.ts` 和 `index.ts`）；CI 门槛为 lines/functions/statements 60%、branches 55%。
+- **单元测试**：2026-12-09 本地 `pnpm test` 通过 30 个文件 / 176 项。
+- **覆盖率**：`pnpm test:coverage` 当前 80.81% lines/statements、76.69% branches、88.05% functions（2026-12-09 实测）。统计范围只含 `src/core`、`src/providers`、`src/storage`（排除 `*.d.ts` 和 `index.ts`）；CI 门槛为 lines/functions/statements 60%、branches 55%。
 - **E2E**：2026-12-08 本次文档核对时本地 `pnpm test:e2e` 通过 21 项（真实 Chromium 加载扩展 + mock TTS），覆盖播放、停止恢复、清缓存重合成、冷启动、Offscreen 重建、历史恢复、网页提取。
 - **CI 配置**：`compile / test:coverage / lint / format:check` → `build` + manifest 断言 → E2E → `release:package`；`v*` tag 配置为校验版本与 `SHA256SUMS` 后创建 GitHub Release。远端 CI 状态请以仓库 Actions 为准；本文不声称全绿。
 
@@ -295,10 +295,10 @@ A：当前是 v0.1.0，未提交 Chrome Web Store，需开发者模式加载；�
 
 ### 当前限制
 
-- Chrome / Edge 150+，没有旧版本兼容分支。
+- Chrome / Edge 119+（Offscreen 探测走 `runtime.getContexts()`；下限 119 来自 PDF.js `6.5.438` 的 `Promise.withResolvers`）。
 - Fabric Profile 只支持角色与语速；语言、参考文本、推理参数只在旧 `api_v2` Profile 可用，且未真机验证。
 - 音频缓存上限固定 512 MiB，UI 只能看用量/清空，不能调整。
-- 没有 PDF / EPUB、站点规则、单篇删除、完整任务历史后台视图。
+- PDF 文本抽取内核已实现（`src/core/extraction/pdf/`，纯库 + 单测），但 PDF/EPUB 的打开入口与阅读器 UI 尚未接入；站点规则、单篇删除、完整任务历史后台视图也都没有。
 - 多 Provider 目前只有 `gpt-sovits`。
 - 句内圆点停在段中点，没有毫秒级插值。
 - 没有跨机器性能基准；首句延迟取决于 GPU、模型和句长。
@@ -331,7 +331,7 @@ A：当前是 v0.1.0，未提交 Chrome Web Store，需开发者模式加载；�
 
 ### 社交媒体（技术向）
 
-给 Chrome 写了个本机 TTS 阅读器：Readability 提取正文 → 中英分句 → GPT-SoVITS Fabric 合成 → Offscreen 后台连播。MV3 SW 被回收后能接管会话，音频按音色指纹缓存，双进度条区分合成与朗读。默认只连 `127.0.0.1`，无账号无遥测。需要自部署 Fabric，Chrome/Edge 150+。
+给 Chrome 写了个本机 TTS 阅读器：Readability 提取正文 → 中英分句 → GPT-SoVITS Fabric 合成 → Offscreen 后台连播。MV3 SW 被回收后能接管会话，音频按音色指纹缓存，双进度条区分合成与朗读。默认只连 `127.0.0.1`，无账号无遥测。需要自部署 Fabric，Chrome/Edge 119+。
 
 ### 社交媒体（普通向）
 

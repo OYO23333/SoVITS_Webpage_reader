@@ -358,13 +358,13 @@ E2E 测试需要 Chromium：`pnpm exec playwright install chromium`（首次）�
 当前基线（2026-12-09 本地核对）：
 
 - `pnpm compile`：通过（2026-12-08 基线）
-- `pnpm test`：29 个测试文件 / 156 项用例通过（2026-12-09 实测）
-- `pnpm test:coverage`：与 `pnpm test` 使用同一 Vitest 套件并生成覆盖率报告；本轮未重跑，历史覆盖率不作为当前基线
+- `pnpm test`：30 个测试文件 / 176 项用例通过（2026-12-09 实测；v0.2 W1 合入 T-01/T-02/T-04 后由 29/156 增至 30/176）
+- `pnpm test:coverage`：与 `pnpm test` 同一套件，2026-12-09 实测 80.81% statements/lines、76.69% branches、88.05% functions（统计范围 `src/core`、`src/providers`、`src/storage`）
 - `pnpm test:e2e`：当前 5 个 spec / 21 项用例（工作台、播放控制、缓存、SW 冷启动、Offscreen 重建、网页提取、挂起停止恢复、清缓存重合成、历史恢复）；本轮以 `playwright test --list` 核对，未重跑
 - `pnpm lint`：通过（2026-12-08 基线）
 - `pnpm build`：通过（2026-12-08 基线）
 - `pnpm format:check`：通过（2026-12-08 基线）
-- `pnpm release:package`：2026-12-08 打包校验通过，无开发标记、无 host_permissions，含 16/48/128 图标、`minimum_chrome_version: "150"`、许可文件、ZIP 级 `.sha256` 与包内逐文件 `SHA256SUMS`
+- `pnpm release:package`：2026-12-08 打包校验通过（当时 manifest 为 `minimum_chrome_version: "150"`）；W1 后产物 manifest 已改为 `"119"`（依据见 `wxt.config.ts:22-25`、`scripts/verify-package.mjs:23-27`），该脚本在 Windows 上会因内部 `tar` 调用失败（`tar: Cannot connect to C: resolve failed`），本轮未重跑打包校验，只直接读取 `.output/chrome-mv3/manifest.json` 核对。包内含 16/48/128 图标、许可文件、ZIP 级 `.sha256` 与包内逐文件 `SHA256SUMS`
 
 详见 `docs/testing-and-release.md`；需要人工验收的清单见 `docs/manual-acceptance.md`。
 
