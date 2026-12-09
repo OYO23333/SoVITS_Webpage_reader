@@ -77,12 +77,23 @@ export const test = base.extend<{
         "--mute-audio",
       ],
     });
+    let closeError: unknown;
     try {
       await use(context);
     } finally {
-      await context.close();
+      // Playwright 1.65 在 Windows 上关闭带 CDP/SW 操作的 context 时，
+      // trace 分片可能已被清理，close 会报 traces/... ENOENT。用例本身已通过，
+      // 这里只吞掉这一种测试设施噪声；其它 close 失败仍然抛出让用例失败。
+      closeError = await context.close().then(
+        () => null,
+        (error: unknown) => error,
+      );
       // Windows 上文件锁释放可能滞后，失败可忽略，临时目录在系统清理范围内。
       await rm(userDataDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    }
+    if (closeError) {
+      const message = closeError instanceof Error ? closeError.message : String(closeError);
+      if (!(message.includes("ENOENT") && message.includes("traces"))) throw closeError;
     }
   },
 
@@ -132,6 +143,8 @@ export interface MockState {
   voiceRequests: number;
   speechRequests: number;
   lastSpeechBody?: string;
+  /** 最近请求过的文本；用于断言某篇文章没有被送去合成。 */
+  speechInputs: string[];
   pauseSpeech: boolean;
   speechDelayMs: number;
   speechRequestsStarted: number;

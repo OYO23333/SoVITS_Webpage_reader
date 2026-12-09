@@ -202,6 +202,38 @@ describe("PlaybackController 冷启动与并发", () => {
     expect(controller.snapshot.synthesisReadyCount).toBe(3);
   });
 
+  it("暂停后跳页更新会话 ordinal，继续从新 ordinal 合成播放", async () => {
+    const first = segments.get("a")![0]!;
+    segments.set("a", [
+      first,
+      { ...first, id: "a-1", ordinal: 1, text: "第二句。", normalizedText: "第二句。" },
+    ]);
+    articles.get("a")!.segmentCount = 2;
+    const controller = new PlaybackController();
+    await controller.start("a");
+    await vi.waitFor(() => expect(controller.snapshot.status).toBe("playing"));
+
+    await controller.control("pause");
+    await controller.control("jump", 1);
+    expect(controller.snapshot.currentOrdinal).toBe(1);
+    expect(updatePlaybackState).toHaveBeenLastCalledWith("a", {
+      currentOrdinal: 1,
+      currentSegmentId: "a-1",
+      segmentOffsetMs: 0,
+      status: "paused",
+    });
+
+    await controller.control("resume");
+    await vi.waitFor(() =>
+      expect(runtimeMessages).toContainEqual(
+        expect.objectContaining({
+          type: "offscreen/play",
+          payload: expect.objectContaining({ ordinal: 1 }),
+        }),
+      ),
+    );
+  });
+
   it("缓存扫描失败只影响进度显示，不打断播放", async () => {
     vi.mocked(scanCachedSegments).mockRejectedValue(new Error("indexeddb 不可用"));
     const controller = new PlaybackController();

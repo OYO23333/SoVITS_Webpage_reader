@@ -63,6 +63,8 @@ const state = {
   voiceRequests: 0,
   speechRequests: 0,
   lastSpeechBody: undefined,
+  /** 最近请求过的文本，用于断言某个来源没有被送去合成。 */
+  speechInputs: [],
   pauseSpeech: false,
   speechDelayMs: 0,
   speechRequestsStarted: 0,
@@ -126,6 +128,8 @@ const server = createServer(async (request, response) => {
       sendJson(response, 400, { error: { code: "empty_input", message: "input 为空" } });
       return;
     }
+    state.speechInputs.push(parsed.input);
+    if (state.speechInputs.length > 200) state.speechInputs.shift();
     if (parsed?.response_format !== "wav") {
       sendJson(response, 400, {
         error: { code: "unsupported_format", message: "只返回 WAV" },
@@ -162,6 +166,7 @@ const server = createServer(async (request, response) => {
     state.speechRequests = 0;
     state.speechRequestsStarted = 0;
     state.lastSpeechBody = undefined;
+    state.speechInputs = [];
     state.pauseSpeech = false;
     state.speechDelayMs = 0;
     sendJson(response, 200, { ok: true });
