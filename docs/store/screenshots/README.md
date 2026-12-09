@@ -21,7 +21,7 @@
 
 `04-pdf-reading.png` **未产出**，原因：`src/core/extraction/pdf/pdf-text-extractor.ts` 已实现，但 `extract-article.ts` 没有 PDF 分支，`src/entrypoints/` 与 `src/components/` 下无任何 PDF 入口（`grep -ril pdf src/entrypoints src/components` 无命中）。UI 上不存在可截的 PDF 朗读界面，因此不做伪造，第 4 张改用「朗读历史」。
 
-> PDF 截图待 T-04 接线（PDF 提取接入 `extract-article.ts` + 入口按钮）后补。补齐时在脚本里加一段：打开本地 PDF → 提取 → 工作台分句 → 截图，文件名 `04-pdf-reading.png`。
+> PDF 截图待 v0.2 的 **T-10（文档导入入口）+ T-11（pdf.js worker 接入）** 落地、提取链路接到 `extract-article.ts` 之后补（T-04 只是已交付的提取库，还没有调用点）。补齐时在脚本里加一段：打开本地 PDF → 提取 → 工作台分句 → 截图，文件名 `04-pdf-reading.png`，并同步更新 `docs/product/store-launch.md` §6.2 的表。
 
 ## 重跑
 
