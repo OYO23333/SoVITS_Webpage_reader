@@ -134,6 +134,31 @@
   max-height: 650px;
   overflow: auto;
 }
+.workbench__page-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: #62715b;
+  font-size: 12px;
+}
+.workbench__page-nav input {
+  width: 72px;
+  box-sizing: border-box;
+  border: 1px solid #d5e0cd;
+  border-radius: 8px;
+  padding: 7px 8px;
+  font: inherit;
+  color: #2c3b30;
+}
+.workbench__page-nav button {
+  border: 1px solid #d5e0cd;
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: #fff;
+  color: #506846;
+  cursor: pointer;
+}
 .reader-editor label {
   display: grid;
   gap: 8px;
@@ -184,6 +209,19 @@
 }
 .reader-segments li button span {
   color: #a0af97;
+  font-size: 11px;
+}
+.reader-segments li button .reader-segments__text {
+  color: inherit;
+  font-size: inherit;
+}
+.reader-segments li button .reader-segments__page {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #eef3e8;
+  color: #78946b;
   font-size: 11px;
 }
 .reader-segments li.active button {

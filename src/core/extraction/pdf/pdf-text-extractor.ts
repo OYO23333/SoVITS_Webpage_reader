@@ -1,5 +1,7 @@
 import type { TextItem, TextMarkedContent } from "pdfjs-dist/types/src/display/api";
+import type { PageOffset } from "@/types/article";
 import { normalizeText } from "@/core/segmentation/normalize";
+import { joinPdfPages } from "./page-offsets";
 
 /**
  * pdfjs-dist 的最小正文提取适配器。
@@ -46,6 +48,8 @@ export interface PdfDocumentMetadata {
 export interface PdfExtractionResult {
   pages: PdfPageText[];
   text: string;
+  /** 每页在 text 中的字符区间，空页为零宽占位。 */
+  pageOffsets: PageOffset[];
   /** PDF Info 字典里的标题/作者；缺失或解析失败时为空对象，不影响正文提取。 */
   metadata: PdfDocumentMetadata;
   extractionMeta: PdfExtractionMeta;
@@ -408,14 +412,12 @@ export async function extractPdfText(
     await loadingTask.destroy().catch(() => undefined);
   }
 
-  const text = pages
-    .map((page) => page.text)
-    .filter(Boolean)
-    .join("\n\n");
+  const { text, pageOffsets } = joinPdfPages(pages);
 
   return {
     pages,
     text,
+    pageOffsets,
     metadata,
     extractionMeta: {
       format: "pdf",

@@ -1,4 +1,5 @@
-import type { ArticleSegment } from "@/types/article";
+import type { ArticleSegment, PageOffset } from "@/types/article";
+import { findPageIndexAt } from "@/core/extraction/pdf/page-locator";
 import { createId } from "@/utils/id";
 import { SEGMENTER_VERSION } from "./constants";
 import { normalizeText } from "./normalize";
@@ -9,6 +10,8 @@ import { sha256 } from "./fingerprint";
 export interface SegmentationOptions {
   minLength?: number;
   maxLength?: number;
+  /** PDF 页边界；提供时给分句写入 1 起的 pageIndex。 */
+  pageOffsets?: PageOffset[];
 }
 
 interface DraftSegment {
@@ -17,6 +20,8 @@ interface DraftSegment {
   /** 相对规范化后全文的字符范围，用于高亮与续播。 */
   charStart: number;
   charEnd: number;
+  /** PDF 页码，跨页句取起始页；非 PDF 来源保持 undefined。 */
+  pageIndex?: number;
 }
 
 const PARAGRAPH_SEPARATOR = /\n{2,}|\n/g;
@@ -63,11 +68,15 @@ export function splitText(text: string, options: SegmentationOptions = {}): Draf
         const partIndex = sentence.indexOf(part, partCursor);
         const partStart = sentenceStart + (partIndex >= 0 ? partIndex : partCursor);
         if (partIndex >= 0) partCursor = partIndex + part.length;
+        const pageIndex = options.pageOffsets
+          ? findPageIndexAt(options.pageOffsets, partStart)
+          : undefined;
         drafts.push({
           text: part,
           paragraphIndex,
           charStart: partStart,
           charEnd: partStart + part.length,
+          ...(pageIndex === undefined ? {} : { pageIndex }),
         });
       }
     }
@@ -126,6 +135,7 @@ export async function createSegments(
     paragraphIndex: draft.paragraphIndex,
     sourceLocator: {
       paragraphIndex: draft.paragraphIndex,
+      ...(draft.pageIndex === undefined ? {} : { pageIndex: draft.pageIndex }),
       textQuote: {
         prefix: normalized.slice(Math.max(0, draft.charStart - 40), draft.charStart),
         exact: draft.text,

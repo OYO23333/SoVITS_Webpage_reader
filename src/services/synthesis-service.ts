@@ -50,6 +50,8 @@ export interface SynthesisContext {
   articleId?: string;
   segmentId?: string;
   playbackSessionId?: string;
+  /** PDF 页码，参与缓存键；网页分句不传。 */
+  pageIndex?: number;
 }
 
 export async function synthesizeSegment(
@@ -61,7 +63,7 @@ export async function synthesizeSegment(
   const { provider, preset } = ids
     ? await getConfiguration(ids.providerId, ids.voicePresetId)
     : await getActiveConfiguration();
-  const { cacheKey } = await createCacheKey(provider, preset, text);
+  const { cacheKey } = await createCacheKey(provider, preset, text, context?.pageIndex);
   const cached = await getCachedAudio(cacheKey);
   if (cached) {
     retainSessionCacheKeys(context?.playbackSessionId, [cacheKey]);

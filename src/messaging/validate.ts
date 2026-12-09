@@ -66,6 +66,25 @@ function isUndefined(value: unknown): value is undefined {
   return value === undefined;
 }
 
+function isOptionalPageOffsets(
+  value: unknown,
+): value is Array<{ pageNumber: number; startChar: number; endChar: number }> | undefined {
+  return (
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.every(
+        (item) =>
+          isRecord(item) &&
+          Number.isInteger(item.pageNumber) &&
+          (item.pageNumber as number) >= 1 &&
+          Number.isInteger(item.startChar) &&
+          (item.startChar as number) >= 0 &&
+          Number.isInteger(item.endChar) &&
+          (item.endChar as number) >= (item.startChar as number),
+      ))
+  );
+}
+
 function isArticleInput(value: unknown): value is ArticleInput {
   if (!isRecord(value)) return false;
   return (
@@ -75,6 +94,7 @@ function isArticleInput(value: unknown): value is ArticleInput {
     isOptionalString(value.sourceUrl) &&
     isOptionalString(value.author) &&
     isOptionalString(value.language) &&
+    isOptionalPageOffsets(value.pageOffsets) &&
     isOptionalRecord(value.extractionMeta)
   );
 }
