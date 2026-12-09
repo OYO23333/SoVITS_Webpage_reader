@@ -1,8 +1,23 @@
 # PDF / EPUB 阅读 PRD（Part 2）
 
-> 版本基线：0.1.1（`package.json:3`）；本文是后续功能规格，不表示 PDF/EPUB 已在当前版本实现。
+> 版本基线：0.1.1（`package.json:3`）；本文是功能规格，正文描述的是目标契约，**实现进度以下面这段为准**。
 > 用户群：极客玩家优先；首发功能：本地 PDF / EPUB 阅读。协议：MIT 保留，并预留服务型 Freemium 边界。
-> 本文依据：`docs/product/test-baseline.md`（R1）；当前 Article、缓存键、Workbench 与消息校验源码。新增能力均为目标契约，不能误读为现有行为。
+> 本文依据：`docs/product/test-baseline.md`（R1）；当前 Article、缓存键、Workbench 与消息校验源码。除进度表里标为已实现的部分，其余仍为目标契约，不能误读为现有行为。
+
+## 0. 实现进度（2026-12-09，合并 `feat/pdf-wiring` 后）
+
+| 范围                                         | 状态     | 落点                                                                                                                       |
+| -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| PDF 文本层提取（纯库）                       | 已实现   | `src/core/extraction/pdf/pdf-text-extractor.ts`；pdfjs `6.5.438`，按 y 聚行、按纵距分段，输出 `pageCount`/`emptyTextLayer` |
+| PDF 接入 `extract-article.ts`                | 已实现   | `isPdfBinary` / `extractPdfArticle` / `mapPdfExtractionError`；标题取 PDF `Info.Title`，缺失回退文件名，再回退「PDF 文档」 |
+| Workbench 导入入口                           | 已实现   | 「导入 PDF」按钮 + 隐藏 file input；`sourceType: "pdf"`；成功提示「已导入《…》，可以开始朗读了。」                         |
+| pdf.js worker / cmaps 进生产包               | 已实现   | `.output/chrome-mv3/pdfjs/pdf.worker.min.mjs` 与 `pdfjs/cmaps/*.bcmap`，不走 CDN                                           |
+| 错误码                                       | 已实现   | `src/utils/error-catalog.ts` 的 `PDF_*`，统一经 `toUserMessage()` 展示                                                     |
+| 商店截图（PDF 真实导入）                     | 已实现   | `docs/store/screenshots/04-pdf-reading.png`，由 `scripts/capture-screenshots.mjs` 生成                                     |
+| **EPUB 解析 / 章节续播**                     | **未做** | 本 PRD 的 P3、US-03、US-08 及 `epub` 相关字段仍为设计                                                                      |
+| PDF 页码定位（US-02）、按页跳转（US-06）     | 未做     | 提取结果里有 `pageCount`，但 `ArticleSegment` 尚未写 `pageIndex`，UI 无页码                                                |
+| 扫描件 OCR、PDF 批注/写回、文件去重（US-05） | 未做     | 与 §1 非目标一致：无文本层时只提示，不保存空文章                                                                           |
+| 大文件保护（T-17 口径）                      | 部分     | 目前是工作台里 >50 MB 直接拒绝（`PDF_TOO_LARGE`），没有配额回滚与分块解析                                                  |
 
 ## 1. 目标与非目标
 

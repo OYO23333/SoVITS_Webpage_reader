@@ -5,6 +5,8 @@
 > 范围：本文件只记录事实与判断依据；本轮不修改任何测试或业务源码。
 >
 > **后续变化（2026-12-09 补注）**：本文记录的是 v0.1.1 历史基线（29 文件 / 156 用例），数字保留不改。截至 v0.2 W1 实现（commit `fa67c2d`，T-01 + T-02 + T-04 合入），基线已增至 **30 文件 / 176 用例**（T-02 +5、T-04 +10、T-01 +5），当前真实值见 `docs/development.md` 与 `docs/overview.md`。
+>
+> **再补注（2026-12-09，合并 `feat/pdf-wiring`）**：截至本次合并，基线为 **32 文件 / 190 用例**，`pnpm test` 全绿（`Duration 2.83s`）。增量来自 PDF 接线：新增 `tests/unit/extraction/pdf/pdf-article.test.ts`（13 例）与 `tests/unit/extraction/extract-article.test.ts`（1 例）。本文正文的 29/156 与表格中的逐文件数字仍是 v0.1.1 历史快照，不随之改动。
 
 ## 0 结论摘要
 
