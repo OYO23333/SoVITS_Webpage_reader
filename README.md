@@ -40,10 +40,16 @@
 pnpm install
 ```
 
-`postinstall` 会把 `pdfjs-dist` 的 worker 与 CMap 复制到 `public/pdfjs/`。如果安装时用了
-`--ignore-scripts`，或复用了没有该目录的 `node_modules`，手动执行
-`node scripts/copy-pdfjs-assets.mjs`（或 `pnpm pdfjs:assets`）。`public/pdfjs/` 是构建产物，
-不进版本库；缺少它时 PDF 文本提取会在运行时拿不到 worker。
+`pdfjs-dist` 的 worker 与 CMap 需要在构建前复制到 `public/pdfjs/`。这件事挂在两个钩子上：
+
+- `prebuild`：每次 `pnpm build` / `pnpm zip` 前都会跑，保证产物里一定有资源。
+- `postinstall`：`pnpm install` 时跑一次。
+
+`postinstall` 只在 pnpm 真正改动 `node_modules` 时触发；如果依赖已是最新（`Already up to date`），
+它不会执行，`public/pdfjs/` 也不会被重建。所以 clone 之后只要跑过 `pnpm install && pnpm build`
+就是完整的；只有在你手动删了 `public/pdfjs/`、或安装时用了 `--ignore-scripts` 的情况下，才需要
+手动补一次 `node scripts/copy-pdfjs-assets.mjs`（或 `pnpm pdfjs:assets`）。`public/pdfjs/` 是
+构建产物，不进版本库；缺少它时 PDF 文本提取会在运行时拿不到 worker。
 
 开发模式（HMR）：
 

@@ -73,4 +73,19 @@ describe("PDF 文本提取", () => {
 
     expect(bytes.byteLength).toBeGreaterThan(0);
   });
+
+  it("cMapUrl 缺少结尾斜杠时自动补齐，不触发 getDocument 同步抛错", async () => {
+    const result = await extractPdfText(buildPdf([{ lines: ["Hello PDF"] }]), {
+      cMapUrl: "/cmaps",
+    });
+
+    expect(result.text).toContain("Hello PDF");
+  });
+
+  it("非 ArrayBuffer/Uint8Array 输入抛出 INVALID_INPUT", async () => {
+    await expect(extractPdfText("not-bytes" as unknown as Uint8Array)).rejects.toMatchObject({
+      name: "PdfExtractionError",
+      code: "INVALID_INPUT",
+    });
+  });
 });

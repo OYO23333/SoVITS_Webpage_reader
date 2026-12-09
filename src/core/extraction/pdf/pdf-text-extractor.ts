@@ -109,6 +109,12 @@ function isNodeRuntime(): boolean {
   return typeof process !== "undefined" && Boolean(process.versions?.node);
 }
 
+/** pdfjs 要求 cMapUrl / standardFontDataUrl 以 "/" 结尾，否则同步抛 "Invalid factory url"。 */
+function withTrailingSlash(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  return url.endsWith("/") ? url : `${url}/`;
+}
+
 function toBytes(input: PdfBinaryInput): Uint8Array {
   if (input instanceof Uint8Array) {
     if (input.byteLength === 0) {
@@ -339,12 +345,18 @@ export async function extractPdfText(
     );
   }
 
-  const cMapUrl = options.cMapUrl ?? extensionUrl(DEFAULT_CMAP_PATH);
-  const loadingTask = pdfjs.getDocument({
-    data,
-    useSystemFonts: true,
-    ...(cMapUrl ? { cMapUrl, cMapPacked: true } : {}),
-  });
+  const cMapUrl = withTrailingSlash(options.cMapUrl ?? extensionUrl(DEFAULT_CMAP_PATH));
+  // getDocument 本身可能同步抛错（data 类型非法、cMapUrl 缺结尾斜杠），不能只 catch await。
+  let loadingTask: ReturnType<typeof pdfjs.getDocument>;
+  try {
+    loadingTask = pdfjs.getDocument({
+      data,
+      useSystemFonts: true,
+      ...(cMapUrl ? { cMapUrl, cMapPacked: true } : {}),
+    });
+  } catch (error) {
+    throw mapLoadError(error, pdfjs);
+  }
 
   let document: Awaited<typeof loadingTask.promise>;
   try {

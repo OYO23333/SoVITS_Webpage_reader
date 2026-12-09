@@ -26,7 +26,8 @@
     "release:package": "pnpm notices:sync && pnpm zip && pnpm verify:package",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
