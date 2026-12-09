@@ -1,3 +1,40 @@
+# v0.2.0 — PDF reading, Chrome 119 and a sturdier release pipeline
+
+Read web pages and PDFs with your **local** GPT-SoVITS voice. No login, no cloud, no article upload unless you point the service at a non-loopback address.
+
+## Download
+
+- `gpt-sovits-reader-0.2.0-chrome.zip` — unpack and load via "Load unpacked"
+- `gpt-sovits-reader-0.2.0-chrome.zip.sha256` — whole-archive checksum
+- `SHA256SUMS` — per-file checksums after unpacking
+
+## Requirements
+
+- Chrome / Edge **119+**. Offscreen detection now uses `chrome.runtime.getContexts()` (Chrome 116+); the 119 floor comes from PDF.js `6.5.438`, which needs `Promise.withResolvers`.
+- GPT-SoVITS Fabric running locally, default `http://127.0.0.1:9881/v1`.
+- No voice model is bundled; bring your own GPU and Fabric.
+
+## Highlights
+
+- **Chrome 119 support**: replaced `chrome.offscreen.hasDocument()` with `chrome.runtime.getContexts()` and synced all four version assertions (manifest, `verify-package.mjs`, CI, release-zip spec).
+- **P0 fix — silent playback after Service Worker recycling**: restore now calls `ensureOffscreen()` inside `run()` before resuming; if the offscreen document cannot be recreated, playback degrades to `paused` instead of clearing the persisted session, so the position survives.
+- **PDF reading**: PDF.js `6.5.438` with text-layer extraction, an import entry in the workbench, page-index tracking through segmentation, cache keys and navigation, and jump-to-page without auto-play. Scanned PDFs without a text layer get an explicit "possibly a scan, OCR not supported" notice instead of saving an empty article.
+- **Release pipeline**: replaced the `unzip`/`tar` shell-out with a pure-JS ZIP parser (`scripts/zip-archive.mjs`), fixing Windows `ENOBUFS` failures; `SHA256SUMS` generation is reproducible.
+- **Workbench horizontal overflow fixed**: the popup's global `main` styles no longer leak into the workbench layout.
+- **Tests**: 34 unit-test files / 196 cases, plus the Playwright E2E suite.
+
+## Known limitations
+
+- No OCR for scanned PDFs.
+- PDFs larger than 50 MB are rejected outright.
+- Multi-column PDF reading order is not handled.
+- PDFs imported before this release must be re-imported to gain page indexes.
+- EPUB is not implemented yet.
+
+## 中文摘要
+
+v0.2.0 带来 PDF 阅读（PDF.js 6.5.438，导入、页码定位与跳页、扫描件提示）、Chrome 119 兼容（`runtime.getContexts()` 替换 `hasDocument()`，四处版本断言同步）、Service Worker 回收后恢复播放无声的 P0 修复，以及发布链路加固（纯 JS ZIP 解析器替换 unzip/tar，修复 Windows `ENOBUFS`，`SHA256SUMS` 可复现）。同时修复了 workbench 因 popup 全局样式导致的横向溢出。测试基线 34 文件 / 196 用例。已知限制：无 OCR、超过 50 MB 的 PDF 直接拒绝、多栏阅读顺序未处理、旧 PDF 需重新导入才有页码、EPUB 尚未实现。
+
 # v0.1.1 — 配置与消息校验修复
 
 > 本文件是 GitHub Release 的正文，每次发版更新；发版前确认内容对应的是当前 `package.json` 的版本。

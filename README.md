@@ -15,13 +15,13 @@
 
 **安装步骤**
 
-1. 到 [Releases](https://github.com/OYO23333/SoVITS_Webpage_reader/releases) 下载 `gpt-sovits-reader-0.1.0-chrome.zip`。
+1. 到 [Releases](https://github.com/OYO23333/SoVITS_Webpage_reader/releases) 下载 `gpt-sovits-reader-0.2.0-chrome.zip`。
 2. 解压到任意固定目录（解压后不要再移动或删除，扩展指向的就是这个路径）。
 3. 打开 `chrome://extensions`，右上角开启「开发者模式」，点「加载已解压的扩展程序」，选中解压出来的目录（里面有 `manifest.json` 的那一层）。
 4. 点扩展图标 → 「阅读工作台」→ 设置 → 填入 Fabric 地址（**必须带 `/v1`**，如 `http://127.0.0.1:9881/v1`）→ 读取角色 → 保存。
 5. 首次读取角色或合成时，Chrome 会弹出主机访问授权气泡，点「允许」。拒绝后可在 `chrome://extensions` 的扩展详情里重新授权。
 
-**校验下载**：Release 同时提供 `gpt-sovits-reader-0.1.0-chrome.zip.sha256`（整包）和 `SHA256SUMS`（解压后逐文件）。前者用于确认下载完整，后者用于确认包内每个文件未被改动，两者不可互替。
+**校验下载**：Release 同时提供 `gpt-sovits-reader-0.2.0-chrome.zip.sha256`（整包）和 `SHA256SUMS`（解压后逐文件）。前者用于确认下载完整，后者用于确认包内每个文件未被改动，两者不可互替。
 
 **不上架商店时的更新方式**：覆盖解压目录后，在 `chrome://extensions` 点该扩展的刷新按钮。
 
@@ -100,6 +100,6 @@ pnpm release:package  # 打包 + 校验发布物（ZIP + SHA256SUMS）
 
 - 已接入自动化测试环境：Vitest 单测 + 覆盖率、Playwright E2E、Mock TTS 服务。
 - 打包发布：`pnpm release:package` 生成 ZIP、ZIP 级 `.sha256` 与包内逐文件 `SHA256SUMS`，CI 覆盖检查、构建、E2E、打包与 Release；16/48/128 图标已接入并校验。
-- 当前单元测试 30 文件 176 项、E2E 21 项通过；覆盖率 80.81% statements/lines、76.69% branches、88.05% functions（2026-12-09 实测）。
+- 当前单元测试 34 文件 196 项、E2E 21 项通过；覆盖率 80.81% statements/lines、76.69% branches、88.05% functions（2026-12-09 实测）。
 - 最低浏览器版本：Chrome 119（Offscreen 探测改用 `chrome.runtime.getContexts()`，116+；下限 119 由 PDF.js `6.5.438` 的 `Promise.withResolvers` 决定）。
 - 人工验收见 `docs/manual-acceptance.md`；测试与发布见 `docs/testing-and-release.md`。
