@@ -182,7 +182,12 @@ export default function App() {
     setError("");
     setScrollOrdinal(ordinal);
     // 正在播放时沿用播放起点，暂停/未播放时只移动本地高亮，不启动音频。
-    if (articleId && (progress.status === "playing" || progress.status === "loading")) {
+    // 必须确认播放会话属于当前文章：导入新文章后，旧文章仍在播放时不能把播放切过去。
+    if (
+      articleId &&
+      progress.articleId === articleId &&
+      (progress.status === "playing" || progress.status === "loading")
+    ) {
       void withBusy(async () => {
         await sendMessage("playback/start", {
           articleId,
