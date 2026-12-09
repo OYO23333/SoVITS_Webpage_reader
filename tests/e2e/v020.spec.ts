@@ -91,9 +91,7 @@ test.describe("v0.2.0 PDF 与冷启动", () => {
 
     await workbench.getByTestId("pdf-page-input").fill("2");
     await workbench.getByTestId("pdf-page-jump").click();
-    const pageTwoFirst = workbench
-      .locator('[data-testid="segment-item"][data-page="2"]')
-      .first();
+    const pageTwoFirst = workbench.locator('[data-testid="segment-item"][data-page="2"]').first();
     await expect(pageTwoFirst).toHaveClass(/active/);
     const targetOrdinal = Number(await pageTwoFirst.getAttribute("data-ordinal"));
 

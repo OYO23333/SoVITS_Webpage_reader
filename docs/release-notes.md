@@ -1,3 +1,28 @@
+# v0.2.1 — Page-jump fixes
+
+Patch release for two page-navigation bugs introduced with v0.2.0 PDF support.
+
+## Download
+
+- `gpt-sovits-reader-0.2.1-chrome.zip` — unpack and load via "Load unpacked"
+- `gpt-sovits-reader-0.2.1-chrome.zip.sha256` — whole-archive checksum
+- `SHA256SUMS` — per-file checksums after unpacking
+
+## Fixed
+
+- **Jumping pages while paused now resumes from the target page.** The workbench used to move only the highlight; pressing "resume" restored the old ordinal and the highlight jumped back. Page jumps now update the playback session's current ordinal (persisted as paused), so resume starts at the page the user chose. No second source of truth is introduced.
+- **Importing a PDF no longer hijacks playback from another article.** Jumping pages in the newly imported PDF while a different article was playing could switch the background session to the PDF. Page jumps now require the active session to belong to the current article.
+
+## Tests
+
+- Unit: paused jump updates the session ordinal and resume synthesizes the target ordinal.
+- E2E: pause → jump to page 2 → resume stays on page 2 and does not jump back; cross-article PDF import keeps the original session.
+- Full local result: 34 unit files / 197 cases, 28 E2E cases passed.
+
+## 中文摘要
+
+v0.2.1 修复 v0.2.0 PDF 页码导航的两个问题：暂停时跳页后点「继续」会回到旧位置，现在跳页会同步更新播放会话的当前 ordinal 并按 paused 持久化，继续从目标页开始；另一篇文章播放中导入 PDF 后跳页会抢占后台会话，现在跳页要求会话属于当前文章。新增单测与 E2E 覆盖，本地 34 文件 / 197 单测、28 项 E2E 全过。
+
 # v0.2.0 — PDF reading, Chrome 119 and a sturdier release pipeline
 
 Read web pages and PDFs with your **local** GPT-SoVITS voice. No login, no cloud, no article upload unless you point the service at a non-loopback address.

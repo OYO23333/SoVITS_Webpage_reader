@@ -80,12 +80,13 @@ pnpm release:package                        # 打包 + 校验发布物
 | 选区优先于全文             | `extract.spec.ts`        | `sourceType: "selection"`、文本范围正确   |
 | PDF 导入与页码徽标         | `v020.spec.ts`           | 正文、分句、P1/P2 与「第 1 / 2 页」       |
 | 跳页不自动播放             | `v020.spec.ts`           | 未播放/暂停跳页只移高亮，无新增语音请求   |
+| 暂停跳页后继续             | `v020.spec.ts`           | 从目标页 ordinal 继续，高亮不回跳         |
 | SW 终止后从 UI 继续        | `v020.spec.ts`           | 真实偏移推进或明确错误，不出现假 playing  |
 | 产物 Chrome 最低版本       | `v020.spec.ts`           | `minimum_chrome_version === "119"`        |
 | 跨文章导入 PDF 后跳页      | `pdf-navigation.spec.ts` | 后台会话仍属原文章，PDF 文本未被合成      |
 | SW 终止后点开始朗读        | `cold-start.spec.ts`     | 不出现假 playing，失败时有明确提示        |
 
-2026-12-10 本机 Windows Git Bash 全量结果：**27 passed (47.6s)**，0 failed / 0 skipped。E2E 依赖固定端口 19881；并行跑多个 E2E 会互相终止 mock TTS，表现为 `ECONNREFUSED 127.0.0.1:19881`，需要串行执行。
+2026-12-10 本机 Windows Git Bash 全量结果：**28 passed (56.5s)**，0 failed / 0 skipped。E2E 依赖固定端口 19881；并行跑多个 E2E 会互相终止 mock TTS，表现为 `ECONNREFUSED 127.0.0.1:19881`，需要串行执行。
 
 ## 覆盖的边界
 
